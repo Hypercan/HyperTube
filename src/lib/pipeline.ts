@@ -5,6 +5,7 @@ import { MIN_VIDEO_SECONDS } from "./duration";
 import { buildFeed } from "./feed";
 import { friendlyGeminiError, generateDiscoveryQueries, type CallOptions } from "./gemini";
 import type { RequestContext } from "./request-context";
+import type { StepTimer } from "./step-timing";
 import { fetchLatestUploadIds, fetchVideos, searchVideoIds } from "./youtube";
 
 const SCREENING_BATCH = 25;
@@ -37,7 +38,15 @@ export type PipelineReport = {
  * when the time budget runs out or Gemini is unavailable; whatever was screened still makes an
  * Akış, and the rest is picked up by the next run.
  */
-export async function runDailyPipeline({ budgetMs, ctx }: { budgetMs: number; ctx: RequestContext }): Promise<PipelineReport> {
+export async function runDailyPipeline({
+  budgetMs,
+  ctx,
+  time = (_step, run) => run(),
+}: {
+  budgetMs: number;
+  ctx: RequestContext;
+  time?: StepTimer;
+}): Promise<PipelineReport> {
   if (!ctx.gemini) {
     return {
       newVideos: 0,
@@ -51,16 +60,18 @@ export async function runDailyPipeline({ budgetMs, ctx }: { budgetMs: number; ct
       discoveryError: null,
     };
   }
-  const { userId } = ctx;
+  const { userId, youtubeSearch } = ctx;
   const geminiOpts: CallOptions = { apiKey: ctx.gemini };
   const deadline = Date.now() + budgetMs;
-  const { refreshed, deleted } = await enforceRetention();
-  const newVideos = await ingestChannels(userId, ctx.youtube);
-  const discovery = ctx.youtubeSearch
-    ? await discover(deadline - FEED_RESERVE_MS, userId, geminiOpts, ctx.youtubeSearch, ctx.youtube)
+  const { refreshed, deleted } = await time("saklama temizliği", enforceRetention);
+  const newVideos = await time("kanal tarama", () => ingestChannels(userId, ctx.youtube, time));
+  const discovery = youtubeSearch
+    ? await time("keşif", () => discover(deadline - FEED_RESERVE_MS, userId, geminiOpts, youtubeSearch, ctx.youtube, time))
     : { inserted: 0, error: null };
-  const { screened, pending, error } = await screenPending(deadline - FEED_RESERVE_MS, userId, geminiOpts);
-  const feedSize = await buildTodayFeed(userId);
+  const { screened, pending, error } = await time("ön eleme", () =>
+    screenPending(deadline - FEED_RESERVE_MS, userId, geminiOpts, time),
+  );
+  const feedSize = await time("akış kurma", () => buildTodayFeed(userId));
   return {
     newVideos,
     discovered: discovery.inserted,
@@ -80,7 +91,7 @@ async function userGoals(userId?: string): Promise<Goal[]> {
   return unwrap(await q) as Goal[];
 }
 
-async function ingestChannels(userId: string | undefined, youtubeKey: string): Promise<number> {
+async function ingestChannels(userId: string | undefined, youtubeKey: string, time: StepTimer): Promise<number> {
   let q = db().from("channels").select("*");
   if (userId) q = q.eq("user_id", userId);
   const channels = unwrap(await q) as Channel[];
@@ -88,7 +99,9 @@ async function ingestChannels(userId: string | undefined, youtubeKey: string): P
   let inserted = 0;
 
   for (const channel of channels.filter((c) => !syncedRecently(c))) {
-    inserted += await addCandidates(await fetchLatestUploadIds(channel.uploads_playlist_id, youtubeKey), "channel", youtubeKey);
+    inserted += await time(`kanal: ${channel.title}`, async () =>
+      addCandidates(await fetchLatestUploadIds(channel.uploads_playlist_id, youtubeKey), "channel", youtubeKey),
+    );
     unwrap(await db().from("channels").update({ last_synced_at: new Date().toISOString() }).eq("id", channel.id));
   }
   return inserted;
@@ -100,6 +113,7 @@ async function discover(
   geminiOpts: CallOptions,
   searchKey: string,
   youtubeKey: string,
+  time: StepTimer,
 ): Promise<{ inserted: number; error: string | null }> {
   let gq = db().from("goals").select("id, name, description, discovery_queries, discovered_at").order("created_at");
   if (userId) gq = gq.eq("user_id", userId);
@@ -111,17 +125,21 @@ async function discover(
 
   let inserted = 0;
   try {
-    const queries = await generateDiscoveryQueries(due, DISCOVERY_QUERIES_PER_GOAL, { deadline, ...geminiOpts });
+    const queries = await time("keşif sorguları", () =>
+      generateDiscoveryQueries(due, DISCOVERY_QUERIES_PER_GOAL, { deadline, ...geminiOpts }),
+    );
     for (const goal of due) {
       const list = queries.get(goal.id);
       if (!list) continue;
       const ids = new Set<string>();
       for (const [i, query] of list.entries()) {
         const duration = i < list.length - 1 ? "long" : "medium";
-        for (const id of await searchVideoIds(query, { duration, maxResults: DISCOVERY_RESULTS_PER_QUERY }, searchKey))
-          ids.add(id);
+        const found = await time(`keşif araması: ${query}`, () =>
+          searchVideoIds(query, { duration, maxResults: DISCOVERY_RESULTS_PER_QUERY }, searchKey),
+        );
+        for (const id of found) ids.add(id);
       }
-      inserted += await addCandidates([...ids], "discovery", youtubeKey);
+      inserted += await time(`keşif adayları: ${goal.name}`, () => addCandidates([...ids], "discovery", youtubeKey));
       unwrap(
         await db().from("goals").update({ discovery_queries: list, discovered_at: new Date().toISOString() }).eq("id", goal.id),
       );
@@ -136,27 +154,32 @@ async function screenPending(
   deadline: number,
   userId: string | undefined,
   geminiOpts: CallOptions,
+  time: StepTimer,
 ): Promise<{ screened: number; pending: number; error: string | null }> {
   const goals = await userGoals(userId);
   if (!goals.length) return { screened: 0, pending: 0, error: null };
 
   const pending = unwrap(
-    await db()
-      .from("videos")
-      .select("id, title, channel_title, description, screenings(video_id)")
-      .gte("duration_seconds", MIN_VIDEO_SECONDS)
-      .is("screenings", null)
-      .order("fetched_at", { ascending: false })
-      .limit(MAX_SCREENED_PER_RUN),
+    await time("ön eleme adayları sorgusu", async () =>
+      db()
+        .from("videos")
+        .select("id, title, channel_title, description, screenings(video_id)")
+        .gte("duration_seconds", MIN_VIDEO_SECONDS)
+        .is("screenings", null)
+        .order("fetched_at", { ascending: false })
+        .limit(MAX_SCREENED_PER_RUN),
+    ),
   ) as ScreeningCandidate[];
 
   let screened = 0;
   let error: string | null = null;
   for (let i = 0; i < pending.length; i += SCREENING_BATCH) {
     if (deadline - Date.now() < 20_000) break;
-    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 4_000));
+    if (i > 0) await time("ön eleme beklemesi", () => new Promise((resolve) => setTimeout(resolve, 4_000)));
     try {
-      screened += await screenAndSave(goals, pending.slice(i, i + SCREENING_BATCH), { deadline, ...geminiOpts });
+      screened += await time("ön eleme partisi", () =>
+        screenAndSave(goals, pending.slice(i, i + SCREENING_BATCH), { deadline, ...geminiOpts }),
+      );
     } catch (e) {
       error = friendlyGeminiError(e);
       break;
