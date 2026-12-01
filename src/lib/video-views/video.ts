@@ -11,6 +11,8 @@ export type ViewVideo = {
   score: number | null;
   reason: string | null;
   discovered: boolean;
+  /** Geçmiş: first line of the Kullanıcı's Not, if any. */
+  noteFirstLine: string | null;
 };
 
 export const VIDEO_COLUMNS = "id, title, channel_title, duration_seconds, thumbnail_url, source";
@@ -24,14 +26,20 @@ export type VideoRow = {
   source: CandidateSource;
 };
 
-export function toViewVideo(row: VideoRow, analysis: Pick<ViewVideo, "goalName" | "score" | "reason">): ViewVideo {
+export function toViewVideo(
+  row: VideoRow,
+  analysis: Pick<ViewVideo, "goalName" | "score" | "reason"> & { noteFirstLine?: string | null },
+): ViewVideo {
   return {
     id: row.id,
     title: row.title,
     channelTitle: row.channel_title,
     durationSeconds: row.duration_seconds,
     thumbnailUrl: row.thumbnail_url,
-    ...analysis,
+    goalName: analysis.goalName,
+    score: analysis.score,
+    reason: analysis.reason,
     discovered: row.source !== "channel",
+    noteFirstLine: analysis.noteFirstLine ?? null,
   };
 }
