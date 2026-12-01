@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/loading";
-import { getUser } from "@/lib/request-context";
+import { getRequestContext, getUser } from "@/lib/request-context";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, unwrap, type Video } from "@/lib/db";
@@ -19,6 +19,7 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
   if (!video) notFound();
   const user = await getUser();
   const isLoggedIn = user !== null;
+  const canChat = !!(await getRequestContext())?.gemini;
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-6">
@@ -26,9 +27,9 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
         ← Akış
       </Link>
       <VideoStudy
-        video={{ id: video.id, title: video.title, durationSeconds: video.duration_seconds }}
+        videoId={video.id}
         loggedIn={isLoggedIn}
-        userId={user?.id}
+        canChat={canChat}
         header={
           <div className="mt-4">
             <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>
