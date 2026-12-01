@@ -2,29 +2,16 @@ import { Suspense } from "react";
 import { Chip } from "@/components/chip";
 import { Loading } from "@/components/loading";
 import { VideoCard } from "@/components/video-card";
+import { VideoGrid } from "@/components/video-grid";
 import Link from "next/link";
 import { getRequestContext } from "@/lib/request-context";
 import { listGoalsForScope } from "@/lib/tenancy";
-import type { CandidateSource } from "@/lib/candidates";
-import { ownScreening } from "@/lib/screening";
 import { listDemoVitrine } from "@/lib/vitrine";
-import { db, today, unwrap } from "@/lib/db";
+import { latestFeedDate, listVideos } from "@/lib/video-views";
+import { ADD_CHANNEL_HREF, ADD_GOAL_HREF, SETTINGS_HREF } from "@/lib/menu";
 import { DURATION_FILTERS, parseDurationFilter, type DurationFilter } from "@/lib/duration";
 
-type FeedRow = {
-  rank: number;
-  goal_id: string;
-  goals: { name: string };
-  videos: {
-    id: string;
-    title: string;
-    channel_title: string;
-    duration_seconds: number;
-    thumbnail_url: string | null;
-    source: CandidateSource;
-    screenings: { user_id: string; reason: string }[];
-  };
-};
+const SHOWN = 24;
 
 async function FeedPageContent(props: PageProps<"/">) {
   const params = await props.searchParams;
@@ -44,7 +31,7 @@ async function FeedPageContent(props: PageProps<"/">) {
             <>
               {" "}
               Kendi Akış&apos;ın için{" "}
-              <Link href="/ayarlar" className="text-amber-400 underline">
+              <Link href={SETTINGS_HREF} className="text-amber-400 underline">
                 Gemini anahtarını ekle
               </Link>
               .
@@ -54,7 +41,7 @@ async function FeedPageContent(props: PageProps<"/">) {
         {!visible.length ? (
           <Empty>Sahip henüz demo vitrinini doldurmadı.</Empty>
         ) : (
-          <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {visible.map(({ video }) => (
               <VideoCard
                 key={video.id}
@@ -73,101 +60,84 @@ async function FeedPageContent(props: PageProps<"/">) {
     );
   }
 
-  const goalFilter = isLoggedIn && typeof params.hedef === "string" ? params.hedef : undefined;
-  const goals = (await listGoalsForScope(scope)).map((g) => ({ id: g.id, name: g.name }));
-  const goalIds = new Set(goals.map((g) => g.id));
-  const latest = unwrap(
-    await db()
-      .from("feed_entries")
-      .select("feed_date")
-      .eq("user_id", scope.userId)
-      .lte("feed_date", today())
-      .order("feed_date", { ascending: false })
-      .limit(1),
-  ) as { feed_date: string }[];
-  const feedDate = latest[0]?.feed_date;
-
-  const rows = feedDate
-    ? (unwrap(
-        await db()
-          .from("feed_entries")
-          .select(
-            "rank, goal_id, goals(name), videos(id, title, channel_title, duration_seconds, thumbnail_url, source, screenings(user_id, reason))",
-          )
-          .eq("user_id", scope.userId)
-          .eq("feed_date", feedDate)
-          .order("rank"),
-      ) as unknown as FeedRow[])
-    : [];
-
-  const { min, max } = DURATION_FILTERS[filter];
-  const visible = rows
-    .filter((r) => r.videos.duration_seconds >= min && r.videos.duration_seconds < max)
-    .filter((r) => goalIds.has(r.goal_id))
-    .filter((r) => !goalFilter || r.goal_id === goalFilter)
-    .slice(0, 20);
-
-  const href = (next: { sure?: DurationFilter; hedef?: string | null }) => {
-    const q = new URLSearchParams();
-    const sure = next.sure ?? filter;
-    const hedef = next.hedef === undefined ? goalFilter : next.hedef;
-    if (sure !== "20+") q.set("sure", sure);
-    if (hedef) q.set("hedef", hedef);
-    const s = q.toString();
-    return s ? `/?${s}` : "/";
-  };
-
+  const goals = await listGoalsForScope(scope);
   if (!goals.length) {
     return (
       <Empty>
-        Henüz bir hedef yok. <Link href="/ayarlar" className="text-amber-400 underline">Hedeflerini ve kaynak kanallarını ekle</Link>,
-        sonra Akış&apos;ı yenile.
+        Henüz bir Hedef yok.{" "}
+        <Link href={ADD_GOAL_HREF} className="text-amber-400 underline">
+          Hedeflerini ve kaynak kanallarını ekle
+        </Link>
+        , sonra Akış&apos;ı yenile.
       </Empty>
     );
   }
 
+  const goalId = typeof params.hedef === "string" ? params.hedef : undefined;
+  const goal = goals.find((g) => g.id === goalId);
+  const [videos, feedDate] = await Promise.all([
+    listVideos(scope, goal ? { name: "hedef", goalId: goal.id } : { name: "akis" }),
+    latestFeedDate(scope.userId),
+  ]);
+  const { min, max } = DURATION_FILTERS[filter];
+  const visible = videos.filter((v) => v.durationSeconds >= min && v.durationSeconds < max).slice(0, SHOWN);
+
+  const href = (sure: DurationFilter) => {
+    const q = new URLSearchParams();
+    if (sure !== "20+") q.set("sure", sure);
+    if (goal) q.set("hedef", goal.id);
+    const s = q.toString();
+    return s ? `/?${s}` : "/";
+  };
+
   return (
-    <main className="mx-auto max-w-7xl px-6 py-6">
-      <div className="mb-6 flex flex-wrap items-center gap-2 text-sm">
+    <main className="mx-auto max-w-7xl px-6 pb-6">
+      <div className="sticky top-14 z-10 -mx-6 mb-4 flex items-center gap-2 overflow-x-auto bg-[#0b0b0c]/95 px-6 py-3 text-sm whitespace-nowrap backdrop-blur">
         {(Object.keys(DURATION_FILTERS) as DurationFilter[]).map((key) => (
-          <Chip key={key} href={href({ sure: key })} active={key === filter}>
+          <Chip key={key} href={href(key)} active={key === filter}>
             {DURATION_FILTERS[key].label}
           </Chip>
         ))}
-        <span className="mx-2 h-5 w-px bg-zinc-800" />
-        <Chip href={href({ hedef: null })} active={!goalFilter}>
-          Tüm hedefler
-        </Chip>
-        {goals.map((goal) => (
-          <Chip key={goal.id} href={href({ hedef: goal.id })} active={goal.id === goalFilter}>
-            {goal.name}
-          </Chip>
-        ))}
-        {feedDate && <span className="ml-auto text-xs text-zinc-500">Akış: {feedDate}</span>}
+        {goal && (
+          <>
+            <span className="mx-2 h-5 w-px shrink-0 bg-zinc-800" />
+            <Link
+              href={filter === "20+" ? "/" : `/?sure=${filter}`}
+              aria-label={`${goal.name} süzgecini kaldır`}
+              className="rounded-full bg-zinc-800 px-3 py-1 text-zinc-100 hover:bg-zinc-700"
+            >
+              {goal.name} ✕
+            </Link>
+          </>
+        )}
+        {!goal && feedDate && <span className="ml-auto pl-4 text-xs text-zinc-500">Akış: {feedDate}</span>}
       </div>
 
-      {!feedDate ? (
+      {goal && (
+        <div className="mb-6">
+          <h1 className="text-xl font-semibold">{goal.name}</h1>
+          <p className="mt-1 text-sm text-zinc-400">Bu Hedefe atanmış, Ön eleme puanı 50 ve üstü videolar, puana göre.</p>
+        </div>
+      )}
+
+      {!goal && !feedDate ? (
         <Empty>
-          Akış henüz hazırlanmadı. <Link href="/ayarlar" className="text-amber-400 underline">Kaynak kanal ekleyip Akış&apos;ı yenile.</Link>
+          Akış henüz hazırlanmadı.{" "}
+          <Link href={ADD_CHANNEL_HREF} className="text-amber-400 underline">
+            Kaynak kanal ekle
+          </Link>
+          , sonra{" "}
+          <Link href={SETTINGS_HREF} className="text-amber-400 underline">
+            Akış&apos;ı yenile
+          </Link>
+          .
         </Empty>
+      ) : goal && !videos.length ? (
+        <Empty>Bu Hedef için henüz 50 puan ve üstü video yok. Akış&apos;ı yenileyince yeni adaylar puanlanır.</Empty>
       ) : visible.length === 0 ? (
-        <Empty>Bu filtrelerle bugünün Akış&apos;ında video yok.</Empty>
+        <Empty>Bu süzgeçlerle video yok.</Empty>
       ) : (
-        <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {visible.map(({ videos: video, goals: goal }) => (
-            <VideoCard
-              key={video.id}
-              id={video.id}
-              title={video.title}
-              channelTitle={video.channel_title}
-              durationSeconds={video.duration_seconds}
-              thumbnailUrl={video.thumbnail_url}
-              goalName={goal.name}
-              text={ownScreening(video.screenings, scope.userId)?.reason ?? null}
-              badge={video.source === "channel" ? undefined : "Keşif"}
-            />
-          ))}
-        </ul>
+        <VideoGrid videos={visible} />
       )}
     </main>
   );
