@@ -12,6 +12,10 @@ Aşağıdaki dosyaları **sırayla** aç, içeriği yapıştır, **Run**:
 
 `20261201140000` `syllabi` tablosunu yeniden oluşturur; canlı veri varsa önce yedek al.
 
+## Sol menü (henüz uygulanmadı)
+
+- `supabase/migrations/20261202130000_drop_syllabus.sql`: `syllabi`, `syllabus_votes` ve `syllabus_jobs` tablolarını verisiyle siler (ADR-0010); geri alınamaz.
+
 CLI (HyperTube `xvnghmyvjayksqyyahph`):
 
 ```bash
