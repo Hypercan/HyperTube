@@ -20,6 +20,7 @@ Sırayla; kodla birlikte uygula, eski kod yeni şemayla, yeni kod eski şemayla 
 - `supabase/migrations/20261202130000_drop_syllabus.sql`: `syllabi`, `syllabus_votes` ve `syllabus_jobs` tablolarını verisiyle siler (ADR-0010); geri alınamaz.
 - `supabase/migrations/20261202140000_notes.sql`: `notes` tablosunu oluşturur; (kullanıcı, video) başına tek Not, içerik Tiptap JSON. RLS açık, politika yok: yalnızca sunucu (service role) okur ve yazar.
 - `supabase/migrations/20261202150000_refresh_progress.sql`: `refresh_progress` tablosunu oluşturur; kullanıcı başına son Akış yenilemesinin ilerlemesi (JSON). RLS açık, politika yok. Uygulanmadan "Akış'ı yenile" çalışmaz.
+- `supabase/migrations/20261202160000_goal_discovery_toggle.sql`: `goals.discovery_enabled` (boolean, varsayılan true). Keşif araması kapalı Hedefler yenilemede atlanır.
 
 CLI (HyperTube `xvnghmyvjayksqyyahph`):
 

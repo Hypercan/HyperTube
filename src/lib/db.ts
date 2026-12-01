@@ -13,6 +13,8 @@ export function db(): SupabaseClient {
 
 export type Goal = { id: string; name: string; description: string };
 
+export type ManagedGoal = Goal & { discovery_enabled: boolean; videoCount: number };
+
 export type Channel = {
   id: string;
   title: string;

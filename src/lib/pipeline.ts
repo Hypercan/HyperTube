@@ -1,6 +1,7 @@
 import "server-only";
 import { addCandidates, screenAndSave, toVideoRow, type ScreeningCandidate } from "./candidates";
 import { db, today, unwrap, type Channel, type Goal } from "./db";
+import { goalsDueForDiscovery } from "./discovery-selection";
 import { MIN_VIDEO_SECONDS } from "./duration";
 import { buildFeed } from "./feed";
 import { friendlyGeminiError, generateDiscoveryQueries, type CallOptions } from "./gemini";
@@ -23,8 +24,6 @@ const FEED_RESERVE_MS = 25_000;
 /** Keşif araması costs one search.list call per query; the rest of the ~100/day is left for manual Arama. */
 const DISCOVERY_QUERIES_PER_GOAL = 3;
 const DISCOVERY_RESULTS_PER_QUERY = 15;
-const MAX_DISCOVERY_GOALS_PER_RUN = 8;
-const DISCOVER_EVERY_MS = 20 * 3600_000;
 
 export type PipelineReport = {
   newVideos: number;
@@ -150,13 +149,15 @@ async function searchDiscovery(
   const goals = unwrap(
     await db()
       .from("goals")
-      .select("id, name, description, discovery_queries, discovered_at")
+      .select("id, name, description, discovery_enabled, discovery_queries, discovered_at")
       .order("created_at")
       .eq("user_id", userId),
-  ) as (Goal & { discovery_queries: string[]; discovered_at: string | null })[];
-  const due = goals
-    .filter((g) => !g.discovered_at || Date.now() - Date.parse(g.discovered_at) > DISCOVER_EVERY_MS)
-    .slice(0, MAX_DISCOVERY_GOALS_PER_RUN);
+  ) as (Goal & {
+    discovery_enabled: boolean;
+    discovery_queries: string[];
+    discovered_at: string | null;
+  })[];
+  const due = goalsDueForDiscovery(goals, Date.now());
   if (!due.length || deadline - Date.now() < 60_000) return { searches: [], error: null };
 
   let queries: Map<string, string[]>;
