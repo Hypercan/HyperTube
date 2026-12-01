@@ -1,6 +1,6 @@
 # HyperTube
 
-Kendini geliştirmeye odaklı, demoda herkesin Google ile giriş yapabildiği bir YouTube istemcisi: videoları her kullanıcının hedeflerine göre seçip sıralar ve her biri için bir syllabus sunar.
+Kendini geliştirmeye odaklı, demoda herkesin Google ile giriş yapabildiği bir YouTube istemcisi: videoları her kullanıcının hedeflerine göre seçip sıralar ve izlerken not almasını sağlar.
 
 ## Language
 
@@ -47,37 +47,35 @@ _Avoid_: Sonuç, öneri
 ### Değerlendirme
 
 **Ön eleme**:
-Bir adayın yalnızca metin bilgilerinden hedefe uygunluk, derinlik ve öğreticilik açısından puanlandığı ilk değerlendirme; akışın sırası bu puana göre belirlenir.
+Bir adayın yalnızca metin bilgilerinden hedefe uygunluk, derinlik ve öğreticilik açısından puanlandığı değerlendirme; akışın sırası bu puana göre belirlenir. Her kullanıcı için kendi hedeflerine göre ayrı yapılır.
 _Avoid_: Filtre, skor, ranking
 
-**Derin analiz**:
-Videonun kendi içeriğinin incelenip syllabus üretildiği ikinci değerlendirme; sayfa açılınca otomatik başlamaz, kullanıcı tetikler.
-_Avoid_: Transkripsiyon, özetleme
-
 **Video sohbeti**:
-Video sayfasında, içerikle (videonun syllabus'u ve metaverisi bağlamında) soru-cevap; yanıtlar kullanıcının kendi Gemini bağlantısıyla üretilir.
+Video sayfasında, videonun metaverisi ve kullanıcının o videodaki notu bağlamında soru-cevap; yanıtlar kullanıcının Gemini bağlantısıyla üretilir.
 _Avoid_: Chatbot, asistan
 
 ### Sunum
 
 **Akış**:
-HyperTube'un ana deneyimi; her kullanıcı için ayrı, günde bir kez hazırlanan, ön eleme puanına göre sıralanmış video listesi. Yeni ve eski videoları birlikte içerir.
+HyperTube'un ana deneyimi; her kullanıcı için ayrı, günde bir kez hazırlanan, ön eleme puanına göre sıralanmış video listesi. Kaynak kanallardan ve keşif aramasından gelen videoları karışık, yeni ve eskiyi birlikte içerir; hiçbir hedefe hizmet etmeyen video girmez. Bir hedefe göre süzülebilir.
 _Avoid_: Feed, ana sayfa, öneriler, timeline
 
-**Syllabus**:
-Bir video için derin analizle üretilen, kalıcı olarak saklanan yapılandırılmış rehber: ana fikir, kime hitap ettiği ve ön koşullar, zaman damgalı bölümler, anahtar çıkarımlar. Video dilinden bağımsız olarak her zaman Türkçedir. Aynı videoda birden fazla syllabus olabilir (farklı üretimler); varsayılan gösterim **Syllabus oylaması** skoruna göre belirlenir.
-_Avoid_: Özet, summary, transkript
+**Keşfet**:
+Ön elemeden geçmiş videoların, yalnızca kullanıcının henüz kaynak kanal olarak eklemediği kanallara ait olanları; yeni kaynak kanal bulmak içindir. "Rastgele" burada bilinmeyen kanal demektir, hedef dışı içerik değil.
+_Avoid_: Önerilenler, keşif araması (o Keşfet'i besleyen otomatik aramadır)
 
-**Syllabus oylaması**:
-Giriş yapmış kullanıcının bir videodaki syllabus'lara yukarı veya aşağı oyu; skor yüksek olan üstte listelenir.
-_Avoid_: Beğeni, like, rating
+**Not**:
+Kullanıcının bir video için kendi yazdığı, yalnızca kendisinin gördüğü biçimli metin; içinde videonun belirli anlarına götüren zaman etiketleri olabilir. Her video için kullanıcı başına tek not vardır.
+_Avoid_: Syllabus, özet, yorum
 
-Üreticisi kendi syllabus'unu silebilir; silinince oylar da kalkar.
+**Geçmiş**:
+Kullanıcının açtığı videoların en son açılandan geriye listesi; her videoda kaldığı yer ve notu buradan bulunur.
+_Avoid_: İzleme listesi, history
 
 **Demo vitrini**:
 Giriş yapmadan veya bağlantısı olmadan ana sayfada gösterilen, sabit küratörlü video listesi; HyperTube fikrini göstermek için tasarlanır, sahibin kişisel Akış'ı değildir.
 _Avoid_: Örnek akış, tanıtım feed'i
 
 **Kütüphane**:
-Kullanıcının kaydettiği videoların, syllabus'larıyla birlikte durduğu yer; her video bir hedefe bağlıdır ve bir durumu vardır: izlenecek, izleniyor, tamamlandı.
+Kullanıcının sonra izlemek için kaydettiği videoların listesi; videolar bir hedefe bağlanmaz ve durum taşımaz (izlenip izlenmediğini Geçmiş gösterir).
 _Avoid_: Kuyruk, daha sonra izle, playlist, kaydedilenler

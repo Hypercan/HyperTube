@@ -10,7 +10,7 @@ HyperTube, kendini geliştirmeye odaklı kişisel bir YouTube istemcisi (HackerT
 
 - YouTube Data API ile videoları çekip kendi öneri/filtreleme mantığımızla sunmak.
 - Gerçekten değerli, hedefe yönelik ve kendini geliştirme odaklı içerikleri öne çıkarmak; longform içeriklere öncelik vermek.
-- Videoyu Gemini API ile analiz edip bir syllabus gibi sunmak: ana fikir, videonun yapısı (bölümler/başlıklar).
+- İzlerken öğrenileni kalıcı kılmak: her video için kullanıcının kendi Notu (zaman etiketli), Geçmiş ve Kütüphane (ADR-0010).
 
 Terimler `GLOSSARY.md`'de, kararlar `docs/adr/` altında. Stack: Next.js + Vercel + Supabase (ADR-0005).
 
