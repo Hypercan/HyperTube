@@ -15,6 +15,7 @@ Aşağıdaki dosyaları **sırayla** aç, içeriği yapıştır, **Run**:
 ## Sol menü (henüz uygulanmadı)
 
 - `supabase/migrations/20261202130000_drop_syllabus.sql`: `syllabi`, `syllabus_votes` ve `syllabus_jobs` tablolarını verisiyle siler (ADR-0010); geri alınamaz.
+- `supabase/migrations/20261202140000_notes.sql`: `notes` tablosunu oluşturur; (kullanıcı, video) başına tek Not, içerik Tiptap JSON. RLS açık, politika yok: yalnızca sunucu (service role) okur ve yazar.
 
 CLI (HyperTube `xvnghmyvjayksqyyahph`):
 
