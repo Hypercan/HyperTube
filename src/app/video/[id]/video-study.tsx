@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { NotePanel } from "./note-editor";
 
-type YTPlayer = { seekTo(seconds: number, allowSeekAhead: boolean): void; playVideo(): void; destroy(): void };
+type YTPlayer = {
+  seekTo(seconds: number, allowSeekAhead: boolean): void;
+  playVideo(): void;
+  getCurrentTime(): number;
+  destroy(): void;
+};
 type YTNamespace = { Player: new (el: HTMLElement, options: { videoId: string; playerVars?: Record<string, number> }) => YTPlayer };
 
 declare global {
@@ -61,6 +67,13 @@ export function VideoStudy({
     };
   }, [videoId]);
 
+  const seek = useCallback((seconds: number) => {
+    player.current?.seekTo(seconds, true);
+    player.current?.playVideo();
+  }, []);
+
+  const currentTime = useCallback(() => player.current?.getCurrentTime?.() ?? 0, []);
+
   const sendChat = async () => {
     if (!chatInput.trim()) return;
     setChatBusy(true);
@@ -87,39 +100,52 @@ export function VideoStudy({
         {header}
       </div>
 
-      {loggedIn && (
-        <aside className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-5 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto">
-          {canChat ? (
-            <div className="grid gap-2">
-              <p className="text-[11px] uppercase tracking-wide text-zinc-500">Video sohbeti</p>
-              <textarea
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                rows={2}
-                placeholder="Videoyla ilgili soru sor…"
-                className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
-              />
-              <button
-                type="button"
-                disabled={chatBusy}
-                onClick={() => void sendChat()}
-                className="justify-self-start rounded-md border border-zinc-600 px-3 py-1 text-sm hover:border-zinc-400"
-              >
-                {chatBusy ? "Yanıtlanıyor…" : "Gönder"}
-              </button>
-              {chatReply && <p className="text-sm text-zinc-300">{chatReply}</p>}
-            </div>
-          ) : (
-            <p className="text-xs text-zinc-500">
-              Video sohbeti için{" "}
-              <a href="/ayarlar" className="text-amber-400 underline">
-                Ayarlar
-              </a>
-              &apos;dan Gemini anahtarını ekle.
-            </p>
-          )}
-        </aside>
-      )}
+      <aside className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-5 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto">
+        {loggedIn ? (
+          <NotePanel key={videoId} videoId={videoId} onSeek={seek} currentTime={currentTime} />
+        ) : (
+          <p className="text-sm text-zinc-400">
+            Bu video için kendi notunu almak ve Video sohbetini kullanmak için{" "}
+            <a href="/giris" className="text-amber-400 underline">
+              giriş yap
+            </a>
+            .
+          </p>
+        )}
+        {loggedIn && (
+          <div className="mt-6 border-t border-zinc-800 pt-4">
+            {canChat ? (
+              <div className="grid gap-2">
+                <p className="text-[11px] uppercase tracking-wide text-zinc-500">Video sohbeti</p>
+                <textarea
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  rows={2}
+                  placeholder="Videoyla ilgili soru sor…"
+                  className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={chatBusy}
+                  onClick={() => void sendChat()}
+                  className="justify-self-start rounded-md border border-zinc-600 px-3 py-1 text-sm hover:border-zinc-400"
+                >
+                  {chatBusy ? "Yanıtlanıyor…" : "Gönder"}
+                </button>
+                {chatReply && <p className="text-sm text-zinc-300">{chatReply}</p>}
+              </div>
+            ) : (
+              <p className="text-xs text-zinc-500">
+                Video sohbeti için{" "}
+                <a href="/ayarlar" className="text-amber-400 underline">
+                  Ayarlar
+                </a>
+                &apos;dan Gemini anahtarını ekle.
+              </p>
+            )}
+          </div>
+        )}
+      </aside>
     </div>
   );
 }
