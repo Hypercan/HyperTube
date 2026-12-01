@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Link from "next/link";
 import { Suspense } from "react";
-import { OwnerNav } from "@/components/owner-nav";
+import { AppShell } from "@/components/app-shell/app-shell";
+import { HeaderActions } from "@/components/app-shell/header-actions";
+import { MenuRail } from "@/components/app-shell/menu-rail";
+import { SideMenu } from "@/components/app-shell/side-menu";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
@@ -17,21 +19,26 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="tr" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col font-sans">
-        <header className="border-b border-zinc-800/80">
-          <nav className="mx-auto flex max-w-7xl items-center gap-6 px-6 py-3 text-sm">
-            <Link href="/" className="font-semibold tracking-tight text-zinc-100">
-              Hyper<span className="text-amber-400">Tube</span>
-            </Link>
-            <Link href="/" className="text-zinc-400 hover:text-zinc-100">
-              Akış
-            </Link>
+      <body className="min-h-full font-sans">
+        <AppShell
+          actions={
             <Suspense>
-              <OwnerNav />
+              <HeaderActions />
             </Suspense>
-          </nav>
-        </header>
-        <div className="flex-1">{children}</div>
+          }
+          rail={
+            <Suspense>
+              <MenuRail />
+            </Suspense>
+          }
+          menu={
+            <Suspense>
+              <SideMenu />
+            </Suspense>
+          }
+        >
+          {children}
+        </AppShell>
       </body>
     </html>
   );
