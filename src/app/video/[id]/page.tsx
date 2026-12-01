@@ -5,20 +5,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, unwrap, type Video } from "@/lib/db";
 import { formatDuration } from "@/lib/duration";
+import { ownScreening } from "@/lib/screening";
 import { VideoStudy } from "./video-study";
 
 type VideoWithAnalysis = Video & {
-  screenings: { reason: string; score: number; goals: { name: string } | null } | null;
+  screenings: { user_id: string; reason: string; score: number; goals: { name: string } | null }[];
 };
 
 async function VideoPageContent(props: PageProps<"/video/[id]">) {
   const { id } = await props.params;
   const video = unwrap(
-    await db().from("videos").select("*, screenings(reason, score, goals(name))").eq("id", id).maybeSingle(),
+    await db().from("videos").select("*, screenings(user_id, reason, score, goals(name))").eq("id", id).maybeSingle(),
   ) as VideoWithAnalysis | null;
   if (!video) notFound();
   const user = await getUser();
   const isLoggedIn = user !== null;
+  const screening = ownScreening(video.screenings, user?.id);
   const canChat = !!(await getRequestContext())?.gemini;
 
   return (
@@ -39,12 +41,12 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
                 YouTube&apos;da aç ↗
               </a>
             </p>
-            {video.screenings && (
+            {screening && (
               <p className="mt-3 text-sm text-zinc-300">
                 <span className="text-[11px] uppercase tracking-wide text-amber-400/90">HyperTube analizi</span>
-                {isLoggedIn && video.screenings.goals && <span className="text-zinc-500"> · {video.screenings.goals.name}</span>}
+                {screening.goals && <span className="text-zinc-500"> · {screening.goals.name}</span>}
                 <br />
-                {video.screenings.reason}
+                {screening.reason}
               </p>
             )}
           </div>
