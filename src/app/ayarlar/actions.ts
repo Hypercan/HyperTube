@@ -13,21 +13,24 @@ import { db, unwrap } from "@/lib/db";
 import { invalidateScreenings } from "@/lib/pipeline";
 import { fetchChannel } from "@/lib/youtube";
 
+function back(message: string, kind: "ok" | "hata" = "ok", page = "/ayarlar"): never {
+  redirect(`${page}?${kind}=${encodeURIComponent(message)}`);
+}
 
-function back(message: string, kind: "ok" | "hata" = "ok"): never {
-  redirect(`/ayarlar?${kind}=${encodeURIComponent(message)}`);
+function backToGoalsAndChannels(message: string, kind: "ok" | "hata" = "ok"): never {
+  back(message, kind, "/ayarlar/hedefler-kanallar");
 }
 
 export async function addGoal(formData: FormData) {
   const { userId } = await requireRequestContext();
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
-  if (!name) back("Hedefin bir adı olmalı.", "hata");
+  if (!name) backToGoalsAndChannels("Hedefin bir adı olmalı.", "hata");
 
   unwrap(await db().from("goals").insert({ name, description, user_id: userId }));
   await invalidateScreenings(userId);
   revalidatePath("/", "layout");
-  back(`"${name}" hedefi eklendi. Ön eleme bir sonraki yenilemede yeniden yapılacak.`);
+  backToGoalsAndChannels(`"${name}" hedefi eklendi. Ön eleme bir sonraki yenilemede yeniden yapılacak.`);
 }
 
 export async function deleteGoal(formData: FormData) {
@@ -35,21 +38,21 @@ export async function deleteGoal(formData: FormData) {
   unwrap(await db().from("goals").delete().eq("id", String(formData.get("id"))).eq("user_id", userId));
   await invalidateScreenings(userId);
   revalidatePath("/", "layout");
-  back("Hedef silindi.");
+  backToGoalsAndChannels("Hedef silindi.");
 }
 
 export async function addChannel(formData: FormData) {
   const { userId, youtube } = await requireRequestContext();
   const ref = parseChannelInput(String(formData.get("channel") ?? ""));
-  if (!ref) back("Kanal tanınmadı. Kanal linki, @handle ya da UC… ile başlayan kanal ID'si girin.", "hata");
+  if (!ref) backToGoalsAndChannels("Kanal tanınmadı. Kanal linki, @handle ya da UC… ile başlayan kanal ID'si girin.", "hata");
 
   let channel;
   try {
     channel = await fetchChannel(ref, youtube);
   } catch (error) {
-    back(`YouTube'a ulaşılamadı: ${error instanceof Error ? error.message : String(error)}`, "hata");
+    backToGoalsAndChannels(`YouTube'a ulaşılamadı: ${error instanceof Error ? error.message : String(error)}`, "hata");
   }
-  if (!channel) back("YouTube'da böyle bir kanal bulunamadı.", "hata");
+  if (!channel) backToGoalsAndChannels("YouTube'da böyle bir kanal bulunamadı.", "hata");
 
   unwrap(
     await db().from("channels").upsert({
@@ -61,15 +64,15 @@ export async function addChannel(formData: FormData) {
       thumbnail_url: channel.thumbnailUrl,
     }),
   );
-  revalidatePath("/ayarlar");
-  back(`${channel.title} kaynak kanal olarak eklendi.`);
+  revalidatePath("/", "layout");
+  backToGoalsAndChannels(`${channel.title} kaynak kanal olarak eklendi.`);
 }
 
 export async function deleteChannel(formData: FormData) {
   const { userId } = await requireRequestContext();
   unwrap(await db().from("channels").delete().eq("user_id", userId).eq("id", String(formData.get("id"))));
   revalidatePath("/", "layout");
-  back("Kanal silindi.");
+  backToGoalsAndChannels("Kanal silindi.");
 }
 
 export async function saveGeminiConnection(formData: FormData) {

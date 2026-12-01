@@ -17,4 +17,10 @@ describe("isPublicRequest", () => {
     expect(isPublicRequest("/ara")).toBe(false);
     expect(isPublicRequest("/videos")).toBe(false);
   });
+
+  it("keeps the sol menü pages behind login", () => {
+    for (const path of ["/kesfet", "/kutuphane", "/gecmis", "/hedefler", "/kanallar", "/kanallar/UCsBjURrPoezykLs9EqgamOA", "/ayarlar/hedefler-kanallar"]) {
+      expect(isPublicRequest(path)).toBe(false);
+    }
+  });
 });
