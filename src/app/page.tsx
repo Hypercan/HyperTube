@@ -9,6 +9,8 @@ import type { CandidateSource } from "@/lib/candidates";
 import { listDemoVitrine } from "@/lib/vitrine";
 import { db, today, unwrap } from "@/lib/db";
 import { DURATION_FILTERS, parseDurationFilter, type DurationFilter } from "@/lib/duration";
+import { prototypeVariant } from "./_sol-menu-prototype/data";
+import { SolMenuPrototype } from "./_sol-menu-prototype/prototype";
 
 type FeedRow = {
   rank: number;
@@ -31,9 +33,11 @@ async function FeedPageContent(props: PageProps<"/">) {
   const scope = await getRequestContext();
   const isLoggedIn = scope !== null;
   const personal = !!scope?.gemini;
+  const variant = prototypeVariant(params.variant);
 
   if (!personal) {
     const visible = (await listDemoVitrine()).slice(0, 20);
+    if (variant) return <SolMenuPrototype variant={variant} params={params} scope={scope} vitrine={visible.map(({ video }) => video)} />;
 
     return (
       <main className="mx-auto max-w-7xl px-6 py-6">
@@ -89,6 +93,7 @@ async function FeedPageContent(props: PageProps<"/">) {
           .order("rank"),
       ) as unknown as FeedRow[])
     : [];
+  if (variant) return <SolMenuPrototype variant={variant} params={params} scope={scope} feedDate={feedDate} rows={rows} />;
 
   const { min, max } = DURATION_FILTERS[filter];
   const visible = rows
