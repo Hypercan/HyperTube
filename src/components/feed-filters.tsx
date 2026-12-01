@@ -43,9 +43,13 @@ export function FeedFilters({ keep = [], showWatch = false }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
+    // Defer so the opening click does not immediately close the panel.
+    const timer = window.setTimeout(() => {
+      document.addEventListener("pointerdown", onPointer);
+      document.addEventListener("keydown", onKey);
+    }, 0);
     return () => {
+      window.clearTimeout(timer);
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
@@ -97,7 +101,7 @@ export function FeedFilters({ keep = [], showWatch = false }: Props) {
           id={panelId}
           role="dialog"
           aria-label="Filtreler"
-          className="absolute top-full left-0 z-30 mt-2 w-72 rounded-xl border border-zinc-800 bg-[#121214] p-4 shadow-xl shadow-black/40"
+          className="absolute top-full left-0 z-50 mt-2 w-72 whitespace-normal rounded-xl border border-zinc-800 bg-[#121214] p-4 shadow-xl shadow-black/40"
         >
           <section className="grid gap-1">
             <h2 className="mb-1 px-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase">Süre</h2>

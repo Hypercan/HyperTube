@@ -101,7 +101,7 @@ async function FeedPageContent(props: PageProps<"/">) {
 
   return (
     <main className="mx-auto max-w-7xl px-6 pb-6">
-      <div className="sticky top-14 z-10 -mx-6 mb-4 flex items-center gap-3 overflow-x-auto bg-[#0b0b0c]/95 px-6 py-3 text-sm whitespace-nowrap backdrop-blur">
+      <div className="sticky top-14 z-20 -mx-6 mb-4 flex items-center gap-3 bg-[#0b0b0c]/95 px-6 py-3 text-sm backdrop-blur">
         <Suspense fallback={null}>
           <FeedFilters keep={goal ? ["hedef"] : []} showWatch />
         </Suspense>
@@ -115,12 +115,12 @@ async function FeedPageContent(props: PageProps<"/">) {
               return s ? `/?${s}` : "/";
             })()}
             aria-label={`${goal.name} süzgecini kaldır`}
-            className="rounded-full bg-zinc-800 px-3 py-1 text-zinc-100 hover:bg-zinc-700"
+            className="shrink-0 rounded-full bg-zinc-800 px-3 py-1 text-zinc-100 hover:bg-zinc-700"
           >
             {goal.name} ✕
           </Link>
         )}
-        {!goal && feedDate && <span className="ml-auto pl-4 text-xs text-zinc-500">Akış: {feedDate}</span>}
+        {!goal && feedDate && <span className="ml-auto shrink-0 pl-4 text-xs text-zinc-500">Akış: {feedDate}</span>}
       </div>
 
       {goal && (
