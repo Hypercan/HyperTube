@@ -1,8 +1,7 @@
 import "server-only";
-import { ApiError, GoogleGenAI, MediaResolution, type GenerateContentParameters, type GenerateContentResponse } from "@google/genai";
+import { ApiError, GoogleGenAI, type GenerateContentParameters, type GenerateContentResponse } from "@google/genai";
 import type { Goal } from "./db";
 import { env } from "./env";
-import { framesPerSecondFor, normalizeSyllabus, SYLLABUS_SCHEMA, type Syllabus } from "./syllabus";
 
 let client: GoogleGenAI | undefined;
 let clientKey: string | undefined;
@@ -19,7 +18,6 @@ function client_(apiKey: string = env.geminiApiKey): GoogleGenAI {
 const RETRY_DELAYS_MS = [4_000, 0];
 
 const SCREENING_FALLBACKS = ["gemini-2.5-flash-lite", "gemini-3.8-flash"];
-const SYLLABUS_FALLBACKS = ["gemini-3.8-flash", "gemini-2.5-flash"];
 
 export type CallOptions = { deadline?: number; timeoutMs?: number; apiKey?: string };
 
@@ -39,11 +37,6 @@ export function isGeminiTransient(error: unknown): boolean {
     return [408, 429, 500, 502, 503, 504].includes(error.status);
   }
   return /503|429|UNAVAILABLE|high demand|RESOURCE_EXHAUSTED|overloaded|try again later/i.test(errorText(error));
-}
-
-export function geminiErrorDetail(error: unknown): string {
-  const raw = errorText(error);
-  return raw.length > 1000 ? `${raw.slice(0, 1000)}…` : raw;
 }
 
 /** User-facing Turkish copy for settings / API responses. */
@@ -219,42 +212,4 @@ Her hedef için ${perGoal} farklı YouTube arama sorgusu yaz.
     if (queries.length) byGoal.set(goal.id, queries);
   }
   return byGoal;
-}
-
-/** Derin analiz: Gemini watches the public video itself instead of a transcript (ADR-0004). */
-export async function generateSyllabus(
-  video: { id: string; title: string; durationSeconds: number },
-  options: CallOptions,
-): Promise<{ syllabus: Syllabus; model: string }> {
-  const prompt = `Bu YouTube videosunu ("${video.title}") baştan sona incele ve kendini geliştirmek isteyen bir izleyici için bir syllabus hazırla.
-Konuşmayı ve ekranda gösterilen slayt, kod, diyagram gibi görselleri birlikte değerlendir.
-Bölümler videonun gerçek akışını yansıtsın; zaman damgaları videodaki gerçek başlangıç anları olsun.
-Video hangi dilde olursa olsun her şeyi Türkçe yaz.`;
-
-  const models = modelChain(env.syllabusModel, process.env.GEMINI_SYLLABUS_MODEL_FALLBACKS, SYLLABUS_FALLBACKS);
-  const response = await generateFirstAvailable(
-    (model) => ({
-      model,
-      contents: [
-        {
-          fileData: { fileUri: `https://www.youtube.com/watch?v=${video.id}` },
-          videoMetadata: { fps: framesPerSecondFor(video.durationSeconds) },
-        },
-        { text: prompt },
-      ],
-      config: {
-        responseMimeType: "application/json",
-        responseJsonSchema: SYLLABUS_SCHEMA,
-        // framesPerSecondFor budgets ~70 tokens per frame, which is the low resolution rate.
-        mediaResolution: MediaResolution.MEDIA_RESOLUTION_LOW,
-      },
-    }),
-    models,
-    { timeoutMs: Infinity, ...options },
-  );
-
-  return {
-    syllabus: normalizeSyllabus(JSON.parse(response.text ?? "{}") as Syllabus, video.durationSeconds),
-    model: response.modelVersion ?? env.syllabusModel,
-  };
 }

@@ -208,7 +208,7 @@ TOTAL_STAGES=7
 banner "HyperTube kurulumu: Supabase, Google giriş, API anahtarları ve Vercel"
 
 stage "Gemini API anahtarı"
-say "Ön eleme ve Syllabus için Google AI Studio'dan ücretsiz bir anahtar alacağız."
+say "Ön eleme ve Video sohbeti için Google AI Studio'dan ücretsiz bir anahtar alacağız."
 open_url "https://aistudio.google.com/apikey"
 step "Google hesabınla giriş yap, 'Create API key' butonuna tıkla."
 step "Bir Google Cloud projesi seçmen istenirse yeni bir proje oluştur (ör. 'hypertube')."
@@ -217,8 +217,6 @@ note "Google telefon doğrulaması isterse yap; yoksa API 403 hatası verir."
 ask_secret GEMINI_API_KEY "Gemini API anahtarını yapıştır:"
 write_env GEMINI_API_KEY "$GEMINI_API_KEY"
 write_env GEMINI_SCREENING_MODEL "${GEMINI_SCREENING_MODEL:-gemini-3.5-flash-lite}"
-write_env GEMINI_SYLLABUS_MODEL "${GEMINI_SYLLABUS_MODEL:-gemini-4-hydrogen}"
-write_env DAILY_DEEP_ANALYSIS_MINUTES "360"
 
 stage "YouTube Data API anahtarı"
 say "Kanalları ve videoları çekmek için YouTube Data API v3'ü açıp bir anahtar oluşturacağız."
@@ -289,7 +287,7 @@ stage "Vercel'e yayınla"
 say "Önce kodun GitHub'da (Hypercan/HyperTube) güncel olduğundan emin ol: git push."
 pause "Kod GitHub'daysa Enter'a bas."
 ENV_BLOCK=""
-for key in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_URL SUPABASE_SECRET_KEY OWNER_EMAIL ENCRYPTION_KEY YOUTUBE_API_KEY GEMINI_API_KEY GEMINI_SCREENING_MODEL GEMINI_SYLLABUS_MODEL CRON_SECRET DAILY_DEEP_ANALYSIS_MINUTES; do
+for key in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_URL SUPABASE_SECRET_KEY OWNER_EMAIL ENCRYPTION_KEY YOUTUBE_API_KEY GEMINI_API_KEY GEMINI_SCREENING_MODEL CRON_SECRET; do
   ENV_BLOCK+="${key}=$(_existing "$key" || true)"$'\n'
 done
 if command -v pbcopy >/dev/null 2>&1; then

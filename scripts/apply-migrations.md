@@ -14,9 +14,10 @@ Aşağıdaki dosyaları **sırayla** aç, içeriği yapıştır, **Run**:
 
 ## Sol menü (henüz uygulanmadı)
 
-1. `supabase/migrations/20261202120000_personal_data.sql`
+Sırayla; kodla birlikte uygula, eski kod yeni şemayla, yeni kod eski şemayla çalışmaz.
 
-Kaynak kanal, Ön eleme ve Akış kullanıcı başına ayrılır. Sahibi olmayan Hedef ve kanallar Sahip'e geçer; Ön eleme ve Akış girdileri Hedeflerinin kullanıcısına geçer, Hedefsiz Ön elemeler silinir (sonraki yenilemede yeniden yapılır). `app_singleton` düşer; manuel yenileme bekleme süresi `profiles` üzerinde tutulur. Kodla birlikte uygula: eski kod yeni şemayla, yeni kod eski şemayla çalışmaz.
+- `supabase/migrations/20261202120000_personal_data.sql`: Kaynak kanal, Ön eleme ve Akış kullanıcı başına ayrılır. Sahibi olmayan Hedef ve kanallar Sahip'e geçer; Ön eleme ve Akış girdileri Hedeflerinin kullanıcısına geçer, Hedefsiz Ön elemeler silinir (sonraki yenilemede yeniden yapılır). Videolar silinmez. `app_singleton` düşer; manuel yenileme bekleme süresi `profiles` üzerinde tutulur.
+- `supabase/migrations/20261202130000_drop_syllabus.sql`: `syllabi`, `syllabus_votes` ve `syllabus_jobs` tablolarını verisiyle siler (ADR-0010); geri alınamaz.
 
 CLI (HyperTube `xvnghmyvjayksqyyahph`):
 
