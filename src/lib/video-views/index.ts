@@ -5,6 +5,7 @@ import { gecmisView } from "./gecmis";
 import { hedefView } from "./hedef";
 import { kanalView, kanallarView } from "./kanallar";
 import { kesfetView } from "./kesfet";
+import { kutuphaneView } from "./kutuphane";
 import type { ViewVideo } from "./video";
 
 export { latestFeedDate } from "./akis";
@@ -20,6 +21,7 @@ const VIEWS = {
   kanallar: kanallarView,
   kanal: kanalView,
   gecmis: gecmisView,
+  kutuphane: kutuphaneView,
 };
 
 type ViewParams<F> = F extends (ctx: RequestContext, params: infer P) => Promise<ViewVideo[]> ? P : never;

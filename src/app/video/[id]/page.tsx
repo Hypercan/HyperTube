@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/loading";
+import { SaveButton } from "@/components/save-button";
 import { getRequestContext, getUser } from "@/lib/request-context";
+import { isSaved } from "@/lib/library-store";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, unwrap, type Video } from "@/lib/db";
@@ -28,6 +30,7 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
   const canChat = !!scope?.gemini;
   const alreadyAdded = scope ? (await listChannelsForScope(scope)).some((c) => c.id === video.channel_id) : false;
   const startSeconds = user ? (await touchWatchHistory(user.id, video.id)).positionSeconds : 0;
+  const saved = user ? await isSaved(user.id, video.id) : false;
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-6">
@@ -41,7 +44,15 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
         startSeconds={startSeconds}
         header={
           <div className="mt-4">
-            <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>
+              <SaveButton
+                videoId={video.id}
+                initiallySaved={saved}
+                loggedIn={isLoggedIn}
+                className="shrink-0 rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 disabled:opacity-50"
+              />
+            </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-400">
               <span>{video.channel_title}</span>
               {isLoggedIn && (

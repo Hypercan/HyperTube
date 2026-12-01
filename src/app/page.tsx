@@ -5,6 +5,7 @@ import { RefreshProgressPanel } from "@/components/refresh-progress";
 import { VideoCard } from "@/components/video-card";
 import { VideoGrid } from "@/components/video-grid";
 import Link from "next/link";
+import { listSavedVideoIds } from "@/lib/library-store";
 import { getRequestContext } from "@/lib/request-context";
 import { listGoalsForScope } from "@/lib/tenancy";
 import { listDemoVitrine } from "@/lib/vitrine";
@@ -22,7 +23,10 @@ async function FeedPageContent(props: PageProps<"/">) {
   const personal = !!scope?.gemini;
 
   if (!personal) {
-    const visible = (await listDemoVitrine()).slice(0, 20);
+    const [visible, savedIds] = await Promise.all([
+      listDemoVitrine().then((rows) => rows.slice(0, 20)),
+      scope ? listSavedVideoIds(scope.userId) : Promise.resolve(new Set<string>()),
+    ]);
 
     return (
       <main className="mx-auto max-w-7xl px-6 py-6">
@@ -53,6 +57,7 @@ async function FeedPageContent(props: PageProps<"/">) {
                 thumbnailUrl={video.thumbnail_url}
                 text={null}
                 badge="Demo"
+                save={{ loggedIn: isLoggedIn, saved: savedIds.has(video.id) }}
               />
             ))}
           </ul>
@@ -76,9 +81,10 @@ async function FeedPageContent(props: PageProps<"/">) {
 
   const goalId = typeof params.hedef === "string" ? params.hedef : undefined;
   const goal = goals.find((g) => g.id === goalId);
-  const [videos, feedDate] = await Promise.all([
+  const [videos, feedDate, savedIds] = await Promise.all([
     listVideos(scope, goal ? { name: "hedef", goalId: goal.id } : { name: "akis" }),
     latestFeedDate(scope.userId),
+    listSavedVideoIds(scope.userId),
   ]);
   const { min, max } = DURATION_FILTERS[filter];
   const visible = videos.filter((v) => v.durationSeconds >= min && v.durationSeconds < max).slice(0, SHOWN);
@@ -143,7 +149,7 @@ async function FeedPageContent(props: PageProps<"/">) {
       ) : visible.length === 0 ? (
         <Empty>Bu süzgeçlerle video yok.</Empty>
       ) : (
-        <VideoGrid videos={visible} />
+        <VideoGrid videos={visible} save={{ loggedIn: true, savedIds }} />
       )}
     </main>
   );
