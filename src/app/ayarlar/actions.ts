@@ -10,9 +10,7 @@ import { setDemoVitrine } from "@/lib/vitrine";
 import { parseVideoInput } from "@/lib/video-input";
 import { parseChannelInput } from "@/lib/channel-input";
 import { db, unwrap } from "@/lib/db";
-import { friendlyGeminiError } from "@/lib/gemini";
-import { manualPipelineCooldownSeconds, markManualPipelineRun } from "@/lib/pipeline-cooldown";
-import { invalidateScreenings, runDailyPipeline } from "@/lib/pipeline";
+import { invalidateScreenings } from "@/lib/pipeline";
 import { fetchChannel } from "@/lib/youtube";
 
 function back(message: string, kind: "ok" | "hata" = "ok", page = "/ayarlar"): never {
@@ -75,27 +73,6 @@ export async function deleteChannel(formData: FormData) {
   unwrap(await db().from("channels").delete().eq("user_id", userId).eq("id", String(formData.get("id"))));
   revalidatePath("/", "layout");
   backToGoalsAndChannels("Kanal silindi.");
-}
-
-export async function refreshFeed() {
-  const ctx = await requireRequestContext();
-  if (!ctx.gemini) back("Kendi Akış'ın için önce Gemini anahtarını kaydet.", "hata");
-  const cooldown = await manualPipelineCooldownSeconds(ctx.userId);
-  if (cooldown > 0) back(`Akış yenilemesi için ${Math.ceil(cooldown / 60)} dakika beklemen gerek.`, "hata");
-  await markManualPipelineRun(ctx.userId);
-  let report;
-  try {
-    report = await runDailyPipeline({ budgetMs: 150_000, ctx });
-  } catch (error) {
-    back(`Yenileme yarıda kaldı: ${friendlyGeminiError(error)}`, "hata");
-  }
-  revalidatePath("/", "layout");
-
-  const summary = `${report.newVideos} kanal adayı, ${report.discovered} keşif adayı, ${report.screened} ön eleme, Akış'ta ${report.feedSize} video.`;
-  if (report.screeningError) back(`Akış güncellendi (${summary}) Ön eleme durdu: ${report.screeningError}`, "hata");
-  if (report.discoveryError) back(`Akış güncellendi (${summary}) Keşif araması yapılamadı: ${report.discoveryError}`, "hata");
-  if (report.pending > 0) back(`Akış güncellendi: ${summary} ${report.pending} aday hâlâ sırada; kalanlar için Yenile'ye tekrar bas.`);
-  back(`Akış yenilendi: ${summary}`);
 }
 
 export async function saveGeminiConnection(formData: FormData) {

@@ -1,14 +1,13 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/loading";
+import { RefreshProgressPanel } from "@/components/refresh-progress";
 import { SubmitButton } from "@/components/submit-button";
 import { redirect } from "next/navigation";
 import { getUserKeys } from "@/lib/credentials";
 import { getRequestContext } from "@/lib/request-context";
 import { listDemoVitrine } from "@/lib/vitrine";
-import { refreshFeed, removeGeminiConnection, saveGeminiConnection, saveYoutubeConnection, updateDemoVitrine } from "./actions";
+import { removeGeminiConnection, saveGeminiConnection, saveYoutubeConnection, updateDemoVitrine } from "./actions";
 import { Flash } from "./flash";
-
-export const maxDuration = 300;
 
 const input = "w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-amber-400";
 
@@ -63,12 +62,10 @@ async function SettingsPageContent(props: PageProps<"/ayarlar">) {
         <div>
           <h2 className="text-lg font-semibold">Akışı şimdi yenile</h2>
           <p className="text-sm text-zinc-400">
-            Normalde her sabah otomatik yenilenir. Yeni hedef ya da kanal eklediysen hemen görmek için kullan; birkaç dakika sürebilir.
+            Normalde her sabah otomatik yenilenir. Yeni hedef ya da kanal eklediysen hemen görmek için kullan; iş arka planda ilerler.
           </p>
         </div>
-        <form action={refreshFeed}>
-          <SubmitButton pendingLabel="Yenileniyor… (birkaç dakika sürebilir)">Yenile</SubmitButton>
-        </form>
+        <RefreshProgressPanel allowStart />
       </section>
 
       {scope.isOwner && (
