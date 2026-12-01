@@ -1,5 +1,5 @@
 import "server-only";
-import { db, unwrap, type Goal } from "./db";
+import { db, unwrap, type Channel, type Goal } from "./db";
 
 type UserScope = { userId: string; isOwner: boolean };
 
@@ -19,6 +19,17 @@ export async function listGoalsForScope(scope: UserScope | null): Promise<Pick<G
   return unwrap(await q.eq("user_id", scope.userId)) as Pick<Goal, "id" | "name" | "description">[];
 }
 
-export async function listChannelsForScope(scope: UserScope) {
-  return unwrap(await db().from("channels").select("*").order("title").eq("user_id", scope.userId));
+export async function listChannelsForScope(scope: UserScope): Promise<Channel[]> {
+  return unwrap(await db().from("channels").select("*").order("title").eq("user_id", scope.userId)) as Channel[];
+}
+
+/** Kaynak kanallar with how many videos we already hold for each (shared video rows). */
+export async function listChannelsWithVideoCounts(scope: UserScope): Promise<(Channel & { videoCount: number })[]> {
+  const channels = await listChannelsForScope(scope);
+  if (!channels.length) return [];
+  const ids = channels.map((c) => c.id);
+  const rows = unwrap(await db().from("videos").select("channel_id").in("channel_id", ids)) as { channel_id: string }[];
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.channel_id, (counts.get(row.channel_id) ?? 0) + 1);
+  return channels.map((c) => ({ ...c, videoCount: counts.get(c.id) ?? 0 }));
 }

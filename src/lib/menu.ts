@@ -15,7 +15,7 @@ export const CHANNELS: MenuItem = { href: "/kanallar", label: "Kanallar", icon: 
 
 export const SETTINGS_HREF = "/ayarlar";
 export const ADD_GOAL_HREF = "/ayarlar/hedefler-kanallar#hedef";
-export const ADD_CHANNEL_HREF = "/ayarlar/hedefler-kanallar#kanal";
+export const ADD_CHANNEL_HREF = "/kanallar";
 
 /** Visitors only get the Akış, where they see the Demo vitrini (ADR-0008). */
 export function primaryMenu(signedIn: boolean): MenuItem[] {

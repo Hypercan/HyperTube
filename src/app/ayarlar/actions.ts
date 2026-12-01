@@ -8,12 +8,10 @@ import { requireRequestContext } from "@/lib/request-context";
 import { validateGeminiKey, validateYoutubeKey } from "@/lib/validate-keys";
 import { setDemoVitrine } from "@/lib/vitrine";
 import { parseVideoInput } from "@/lib/video-input";
-import { parseChannelInput } from "@/lib/channel-input";
 import { db, unwrap } from "@/lib/db";
 import { friendlyGeminiError } from "@/lib/gemini";
 import { manualPipelineCooldownSeconds, markManualPipelineRun } from "@/lib/pipeline-cooldown";
 import { invalidateScreenings, runDailyPipeline } from "@/lib/pipeline";
-import { fetchChannel } from "@/lib/youtube";
 
 function back(message: string, kind: "ok" | "hata" = "ok", page = "/ayarlar"): never {
   redirect(`${page}?${kind}=${encodeURIComponent(message)}`);
@@ -41,40 +39,6 @@ export async function deleteGoal(formData: FormData) {
   await invalidateScreenings(userId);
   revalidatePath("/", "layout");
   backToGoalsAndChannels("Hedef silindi.");
-}
-
-export async function addChannel(formData: FormData) {
-  const { userId, youtube } = await requireRequestContext();
-  const ref = parseChannelInput(String(formData.get("channel") ?? ""));
-  if (!ref) backToGoalsAndChannels("Kanal tanınmadı. Kanal linki, @handle ya da UC… ile başlayan kanal ID'si girin.", "hata");
-
-  let channel;
-  try {
-    channel = await fetchChannel(ref, youtube);
-  } catch (error) {
-    backToGoalsAndChannels(`YouTube'a ulaşılamadı: ${error instanceof Error ? error.message : String(error)}`, "hata");
-  }
-  if (!channel) backToGoalsAndChannels("YouTube'da böyle bir kanal bulunamadı.", "hata");
-
-  unwrap(
-    await db().from("channels").upsert({
-      id: channel.id,
-      user_id: userId,
-      title: channel.title,
-      handle: channel.handle,
-      uploads_playlist_id: channel.uploadsPlaylistId,
-      thumbnail_url: channel.thumbnailUrl,
-    }),
-  );
-  revalidatePath("/", "layout");
-  backToGoalsAndChannels(`${channel.title} kaynak kanal olarak eklendi.`);
-}
-
-export async function deleteChannel(formData: FormData) {
-  const { userId } = await requireRequestContext();
-  unwrap(await db().from("channels").delete().eq("user_id", userId).eq("id", String(formData.get("id"))));
-  revalidatePath("/", "layout");
-  backToGoalsAndChannels("Kanal silindi.");
 }
 
 export async function refreshFeed() {

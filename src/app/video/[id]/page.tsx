@@ -6,6 +6,8 @@ import { notFound } from "next/navigation";
 import { db, unwrap, type Video } from "@/lib/db";
 import { formatDuration } from "@/lib/duration";
 import { ownScreening } from "@/lib/screening";
+import { listChannelsForScope } from "@/lib/tenancy";
+import { ChannelFollow } from "./channel-follow";
 import { VideoStudy } from "./video-study";
 
 type VideoWithAnalysis = Video & {
@@ -21,7 +23,9 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
   const user = await getUser();
   const isLoggedIn = user !== null;
   const screening = ownScreening(video.screenings, user?.id);
-  const canChat = !!(await getRequestContext())?.gemini;
+  const scope = await getRequestContext();
+  const canChat = !!scope?.gemini;
+  const alreadyAdded = scope ? (await listChannelsForScope(scope)).some((c) => c.id === video.channel_id) : false;
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-6">
@@ -35,8 +39,16 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
         header={
           <div className="mt-4">
             <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>
-            <p className="mt-1 text-sm text-zinc-400">
-              {video.channel_title} · {formatDuration(video.duration_seconds)} ·{" "}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-400">
+              <span>{video.channel_title}</span>
+              {isLoggedIn && (
+                <ChannelFollow
+                  channelId={video.channel_id}
+                  alreadyAdded={alreadyAdded}
+                  videoPath={`/video/${video.id}`}
+                />
+              )}
+              <span>· {formatDuration(video.duration_seconds)} ·</span>
               <a href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noreferrer" className="hover:text-zinc-200">
                 YouTube&apos;da aç ↗
               </a>

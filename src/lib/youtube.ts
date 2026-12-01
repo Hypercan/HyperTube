@@ -82,6 +82,33 @@ export async function searchVideoIds(
   return (data.items ?? []).flatMap((item) => (item.id.videoId ? [item.id.videoId] : []));
 }
 
+/** Channel name search; uses search.list quota — only call with a youtubeSearch key. */
+export async function searchChannels(query: string, apiKey: string, maxResults = 8): Promise<YoutubeChannel[]> {
+  const found = await call<{ items?: { id: { channelId?: string } }[] }>(
+    "search",
+    { part: "id", type: "channel", q: query, maxResults: String(maxResults) },
+    apiKey,
+  );
+  const ids = (found.items ?? []).flatMap((item) => (item.id.channelId ? [item.id.channelId] : []));
+  if (!ids.length) return [];
+
+  const data = await call<{
+    items?: {
+      id: string;
+      snippet: { title: string; customUrl?: string; thumbnails: Thumbnails };
+      contentDetails: { relatedPlaylists: { uploads: string } };
+    }[];
+  }>("channels", { part: "snippet,contentDetails", id: ids.join(",") }, apiKey);
+
+  return (data.items ?? []).map((item) => ({
+    id: item.id,
+    title: item.snippet.title,
+    handle: item.snippet.customUrl ?? null,
+    uploadsPlaylistId: item.contentDetails.relatedPlaylists.uploads,
+    thumbnailUrl: item.snippet.thumbnails.default?.url ?? null,
+  }));
+}
+
 export type YoutubeVideo = {
   id: string;
   channelId: string;

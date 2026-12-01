@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Icon } from "@/components/icon";
-import type { Channel } from "@/lib/db";
 import { ADD_CHANNEL_HREF, ADD_GOAL_HREF, CHANNELS, GOALS, goalViewHref, primaryMenu, SETTINGS_HREF, type MenuItem } from "@/lib/menu";
 import { getRequestContext } from "@/lib/request-context";
 import { listChannelsForScope, listGoalsForScope } from "@/lib/tenancy";
@@ -25,7 +24,7 @@ export async function SideMenu() {
     );
   }
 
-  const [goals, channels] = await Promise.all([listGoalsForScope(scope), listChannelsForScope(scope) as Promise<Channel[]>]);
+  const [goals, channels] = await Promise.all([listGoalsForScope(scope), listChannelsForScope(scope)]);
 
   return (
     <nav aria-label="Menü" className="grid gap-0.5 py-2 text-sm">
