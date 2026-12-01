@@ -3,3 +3,11 @@ export function ownScreening<T extends { user_id: string }>(screenings: T[] | nu
   if (!userId) return null;
   return screenings?.find((s) => s.user_id === userId) ?? null;
 }
+
+/**
+ * Editing a Hedef makes Ön elemeler stale for the editor only — never another Kullanıcı's.
+ * Matches invalidateScreenings(userId) / delete where user_id = editor.
+ */
+export function screeningsStaleAfterGoalEdit<T extends { user_id: string }>(screenings: T[], editorUserId: string): T[] {
+  return screenings.filter((s) => s.user_id === editorUserId);
+}

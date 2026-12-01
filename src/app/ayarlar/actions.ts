@@ -12,7 +12,7 @@ import { parseChannelInput } from "@/lib/channel-input";
 import { db, unwrap } from "@/lib/db";
 import { friendlyGeminiError } from "@/lib/gemini";
 import { manualPipelineCooldownSeconds, markManualPipelineRun } from "@/lib/pipeline-cooldown";
-import { invalidateScreenings, runDailyPipeline } from "@/lib/pipeline";
+import { runDailyPipeline } from "@/lib/pipeline";
 import { fetchChannel } from "@/lib/youtube";
 
 function back(message: string, kind: "ok" | "hata" = "ok", page = "/ayarlar"): never {
@@ -21,26 +21,6 @@ function back(message: string, kind: "ok" | "hata" = "ok", page = "/ayarlar"): n
 
 function backToGoalsAndChannels(message: string, kind: "ok" | "hata" = "ok"): never {
   back(message, kind, "/ayarlar/hedefler-kanallar");
-}
-
-export async function addGoal(formData: FormData) {
-  const { userId } = await requireRequestContext();
-  const name = String(formData.get("name") ?? "").trim();
-  const description = String(formData.get("description") ?? "").trim();
-  if (!name) backToGoalsAndChannels("Hedefin bir adı olmalı.", "hata");
-
-  unwrap(await db().from("goals").insert({ name, description, user_id: userId }));
-  await invalidateScreenings(userId);
-  revalidatePath("/", "layout");
-  backToGoalsAndChannels(`"${name}" hedefi eklendi. Ön eleme bir sonraki yenilemede yeniden yapılacak.`);
-}
-
-export async function deleteGoal(formData: FormData) {
-  const { userId } = await requireRequestContext();
-  unwrap(await db().from("goals").delete().eq("id", String(formData.get("id"))).eq("user_id", userId));
-  await invalidateScreenings(userId);
-  revalidatePath("/", "layout");
-  backToGoalsAndChannels("Hedef silindi.");
 }
 
 export async function addChannel(formData: FormData) {
