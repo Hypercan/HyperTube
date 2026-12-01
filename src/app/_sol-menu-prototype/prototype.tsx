@@ -1,6 +1,7 @@
 import type { Channel } from "@/lib/db";
 import { DURATION_FILTERS, parseDurationFilter } from "@/lib/duration";
 import { getUser, type RequestContext } from "@/lib/request-context";
+import { ownScreening } from "@/lib/screening";
 import { listChannelsForScope, listGoalsForScope } from "@/lib/tenancy";
 import { PAGES, type PageKey, type ProtoData, type ProtoVideo, type Variant } from "./data";
 import { PrototypeSwitcher } from "./switcher";
@@ -18,7 +19,7 @@ type FeedRowLike = {
     duration_seconds: number;
     thumbnail_url: string | null;
     source: string;
-    screenings: { reason: string } | null;
+    screenings: { user_id: string; reason: string }[];
   };
 };
 
@@ -53,7 +54,7 @@ export async function SolMenuPrototype(props: Props) {
         thumbnailUrl: v.thumbnail_url,
         goalId: goal_id,
         goalName: goal.name,
-        reason: v.screenings?.reason ?? null,
+        reason: ownScreening(v.screenings, scope?.userId)?.reason ?? null,
         discovered: v.source !== "channel",
       }));
   } else {
