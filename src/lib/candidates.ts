@@ -35,7 +35,12 @@ export async function addCandidates(ids: string[], source: CandidateSource, yout
 
 export type ScreeningCandidate = { id: string; title: string; channel_title: string; description: string };
 
-export async function screenAndSave(goals: Goal[], videos: ScreeningCandidate[], options: CallOptions): Promise<number> {
+export async function screenAndSave(
+  userId: string,
+  goals: Goal[],
+  videos: ScreeningCandidate[],
+  options: CallOptions,
+): Promise<number> {
   const results = await screenCandidates(
     goals,
     videos.map((v) => ({ id: v.id, title: v.title, channelTitle: v.channel_title, description: v.description })),
@@ -45,7 +50,9 @@ export async function screenAndSave(goals: Goal[], videos: ScreeningCandidate[],
     unwrap(
       await db()
         .from("screenings")
-        .upsert(results.map((r) => ({ video_id: r.videoId, goal_id: r.goalId, score: r.score, reason: r.reason }))),
+        .upsert(
+          results.map((r) => ({ user_id: userId, video_id: r.videoId, goal_id: r.goalId, score: r.score, reason: r.reason })),
+        ),
     );
   }
   return results.length;

@@ -74,22 +74,24 @@ export async function runDailyPipeline({ budgetMs, ctx }: { budgetMs: number; ct
   };
 }
 
-async function userGoals(userId?: string): Promise<Goal[]> {
-  let q = db().from("goals").select("id, name, description").order("created_at");
-  if (userId) q = q.eq("user_id", userId);
-  return unwrap(await q) as Goal[];
+async function userGoals(userId: string): Promise<Goal[]> {
+  return unwrap(await db().from("goals").select("id, name, description").order("created_at").eq("user_id", userId)) as Goal[];
 }
 
-async function ingestChannels(userId: string | undefined, youtubeKey: string): Promise<number> {
-  let q = db().from("channels").select("*");
-  if (userId) q = q.eq("user_id", userId);
-  const channels = unwrap(await q) as Channel[];
+async function ingestChannels(userId: string, youtubeKey: string): Promise<number> {
+  const channels = unwrap(await db().from("channels").select("*").eq("user_id", userId)) as Channel[];
   const syncedRecently = (c: Channel) => c.last_synced_at && Date.now() - Date.parse(c.last_synced_at) < 3 * 3600_000;
   let inserted = 0;
 
   for (const channel of channels.filter((c) => !syncedRecently(c))) {
     inserted += await addCandidates(await fetchLatestUploadIds(channel.uploads_playlist_id, youtubeKey), "channel", youtubeKey);
-    unwrap(await db().from("channels").update({ last_synced_at: new Date().toISOString() }).eq("id", channel.id));
+    unwrap(
+      await db()
+        .from("channels")
+        .update({ last_synced_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .eq("id", channel.id),
+    );
   }
   return inserted;
 }
@@ -134,7 +136,7 @@ async function discover(
 
 async function screenPending(
   deadline: number,
-  userId: string | undefined,
+  userId: string,
   geminiOpts: CallOptions,
 ): Promise<{ screened: number; pending: number; error: string | null }> {
   const goals = await userGoals(userId);
@@ -145,6 +147,7 @@ async function screenPending(
       .from("videos")
       .select("id, title, channel_title, description, screenings(video_id)")
       .gte("duration_seconds", MIN_VIDEO_SECONDS)
+      .eq("screenings.user_id", userId)
       .is("screenings", null)
       .order("fetched_at", { ascending: false })
       .limit(MAX_SCREENED_PER_RUN),
@@ -156,7 +159,7 @@ async function screenPending(
     if (deadline - Date.now() < 20_000) break;
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 4_000));
     try {
-      screened += await screenAndSave(goals, pending.slice(i, i + SCREENING_BATCH), { deadline, ...geminiOpts });
+      screened += await screenAndSave(userId, goals, pending.slice(i, i + SCREENING_BATCH), { deadline, ...geminiOpts });
     } catch (e) {
       error = friendlyGeminiError(e);
       break;
@@ -165,7 +168,7 @@ async function screenPending(
   return { screened, pending: Math.max(0, pending.length - screened), error };
 }
 
-async function buildTodayFeed(userId?: string): Promise<number> {
+async function buildTodayFeed(userId: string): Promise<number> {
   const date = today();
   const goals = await userGoals(userId);
   const goalIds = goals.map((g) => g.id);
@@ -175,12 +178,18 @@ async function buildTodayFeed(userId?: string): Promise<number> {
     await db()
       .from("screenings")
       .select("video_id, goal_id, score, videos!inner(duration_seconds)")
+      .eq("user_id", userId)
       .not("goal_id", "is", null)
       .in("goal_id", goalIds),
   ) as unknown as { video_id: string; goal_id: string; score: number; videos: { duration_seconds: number } }[];
 
   const recent = unwrap(
-    await db().from("feed_entries").select("video_id").gte("feed_date", today(RECENTLY_SHOWN_DAYS)).lt("feed_date", date),
+    await db()
+      .from("feed_entries")
+      .select("video_id")
+      .eq("user_id", userId)
+      .gte("feed_date", today(RECENTLY_SHOWN_DAYS))
+      .lt("feed_date", date),
   ) as { video_id: string }[];
 
   const entries = buildFeed(
@@ -189,12 +198,12 @@ async function buildTodayFeed(userId?: string): Promise<number> {
     new Set(recent.map((r) => r.video_id)),
   );
 
-  unwrap(await db().from("feed_entries").delete().eq("feed_date", date).in("goal_id", goalIds));
+  unwrap(await db().from("feed_entries").delete().eq("user_id", userId).eq("feed_date", date));
   if (entries.length) {
     unwrap(
       await db()
         .from("feed_entries")
-        .insert(entries.map((e) => ({ feed_date: date, video_id: e.videoId, goal_id: e.goalId, rank: e.rank }))),
+        .insert(entries.map((e) => ({ user_id: userId, feed_date: date, video_id: e.videoId, goal_id: e.goalId, rank: e.rank }))),
     );
   }
   return entries.length;
@@ -219,7 +228,7 @@ async function enforceRetention(): Promise<{ refreshed: number; deleted: number 
   return { refreshed: refreshed.length, deleted: gone.length };
 }
 
-/** Goals changed: every Ön eleme is stale, so the next run re-screens from scratch. */
-export async function invalidateScreenings(): Promise<void> {
-  unwrap(await db().from("screenings").delete().gte("score", 0));
+/** A Kullanıcı's Hedefler changed: their Ön elemeler are stale, so their next run re-screens from scratch. */
+export async function invalidateScreenings(userId: string): Promise<void> {
+  unwrap(await db().from("screenings").delete().eq("user_id", userId));
 }

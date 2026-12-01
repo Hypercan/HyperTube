@@ -26,7 +26,7 @@ export async function addGoal(formData: FormData) {
   if (!name) back("Hedefin bir adı olmalı.", "hata");
 
   unwrap(await db().from("goals").insert({ name, description, user_id: userId }));
-  await invalidateScreenings();
+  await invalidateScreenings(userId);
   revalidatePath("/", "layout");
   back(`"${name}" hedefi eklendi. Ön eleme bir sonraki yenilemede yeniden yapılacak.`);
 }
@@ -34,7 +34,7 @@ export async function addGoal(formData: FormData) {
 export async function deleteGoal(formData: FormData) {
   const { userId } = await requireRequestContext();
   unwrap(await db().from("goals").delete().eq("id", String(formData.get("id"))).eq("user_id", userId));
-  await invalidateScreenings();
+  await invalidateScreenings(userId);
   revalidatePath("/", "layout");
   back("Hedef silindi.");
 }
@@ -68,19 +68,17 @@ export async function addChannel(formData: FormData) {
 
 export async function deleteChannel(formData: FormData) {
   const { userId } = await requireRequestContext();
-  const id = String(formData.get("id"));
-  unwrap(await db().from("videos").delete().eq("channel_id", id));
-  unwrap(await db().from("channels").delete().eq("id", id).eq("user_id", userId));
+  unwrap(await db().from("channels").delete().eq("user_id", userId).eq("id", String(formData.get("id"))));
   revalidatePath("/", "layout");
-  back("Kanal ve videoları silindi.");
+  back("Kanal silindi.");
 }
 
 export async function refreshFeed() {
   const ctx = await requireRequestContext();
   if (!ctx.gemini) back("Kendi Akış'ın için önce Gemini anahtarını kaydet.", "hata");
-  const cooldown = await manualPipelineCooldownSeconds();
+  const cooldown = await manualPipelineCooldownSeconds(ctx.userId);
   if (cooldown > 0) back(`Akış yenilemesi için ${Math.ceil(cooldown / 60)} dakika beklemen gerek.`, "hata");
-  await markManualPipelineRun();
+  await markManualPipelineRun(ctx.userId);
   let report;
   try {
     report = await runDailyPipeline({ budgetMs: 150_000, ctx });
