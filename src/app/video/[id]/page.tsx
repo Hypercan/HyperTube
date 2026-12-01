@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/loading";
+import { SaveButton } from "@/components/save-button";
 import { getRequestContext, getUser } from "@/lib/request-context";
+import { isSaved } from "@/lib/library-store";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, unwrap, type Video } from "@/lib/db";
@@ -22,6 +24,7 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
   const isLoggedIn = user !== null;
   const screening = ownScreening(video.screenings, user?.id);
   const canChat = !!(await getRequestContext())?.gemini;
+  const saved = user ? await isSaved(user.id, video.id) : false;
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-6">
@@ -34,7 +37,15 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
         canChat={canChat}
         header={
           <div className="mt-4">
-            <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>
+              <SaveButton
+                videoId={video.id}
+                initiallySaved={saved}
+                loggedIn={isLoggedIn}
+                className="shrink-0 rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 disabled:opacity-50"
+              />
+            </div>
             <p className="mt-1 text-sm text-zinc-400">
               {video.channel_title} · {formatDuration(video.duration_seconds)} ·{" "}
               <a href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noreferrer" className="hover:text-zinc-200">

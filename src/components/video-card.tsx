@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatDuration } from "@/lib/duration";
+import { SaveButton } from "@/components/save-button";
 
 export type VideoCardProps = {
   id: string;
@@ -13,6 +14,8 @@ export type VideoCardProps = {
   badge?: string;
   score?: number | null;
   muted?: boolean;
+  /** When set, shows Kaydet / Kayıtlı on the card. */
+  save?: { loggedIn: boolean; saved: boolean };
 };
 
 export function VideoCard(video: VideoCardProps) {
@@ -34,6 +37,11 @@ export function VideoCard(video: VideoCardProps) {
         <h3 className="mt-3 line-clamp-2 font-medium leading-snug group-hover:text-amber-300">{video.title}</h3>
         <p className="mt-1 text-sm text-zinc-400">{video.channelTitle}</p>
       </Link>
+      {video.save && (
+        <div className="mt-2">
+          <SaveButton videoId={video.id} initiallySaved={video.save.saved} loggedIn={video.save.loggedIn} />
+        </div>
+      )}
       {video.text && (
         <div className="mt-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-sm">
           <p className="mb-1 flex items-center gap-2 text-[11px] uppercase tracking-wide text-zinc-500">
