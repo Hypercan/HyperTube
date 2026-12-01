@@ -1,12 +1,9 @@
 import "server-only";
 import { addCandidates, screenAndSave } from "./candidates";
-import { getUserKeys } from "./credentials";
 import { db, unwrap, type Goal } from "./db";
-import { getProfile } from "./profile";
-import { requireUserScope } from "./tenancy";
 import { DURATION_FILTERS, type DurationFilter } from "./duration";
-import { env } from "./env";
 import { friendlyGeminiError } from "./gemini";
+import { getRequestContext } from "./request-context";
 import { searchVideoIds } from "./youtube";
 
 const YOUTUBE_DURATION: Record<DurationFilter, "long" | "medium" | "any"> = {
@@ -50,24 +47,22 @@ async function load(ids: string[], filter: DurationFilter): Promise<Row[]> {
 
 /** Arama: YouTube results, each run through Ön eleme so they can be ranked by the Hedefler. */
 export async function searchAndScreen(query: string, filter: DurationFilter): Promise<{ hits: SearchHit[]; screeningError: string | null }> {
-  const scope = await requireUserScope();
-  const keys = await getUserKeys(scope.userId);
-  const profile = await getProfile(scope.userId);
-  if (!keys.youtube && !profile?.is_owner) throw new Error("Arama için Ayarlar'dan YouTube API anahtarı ekle.");
-  const youtubeKey = keys.youtube ?? env.youtubeApiKey;
-  const geminiOpts = keys.gemini ? { apiKey: keys.gemini } : {};
-  if (!keys.gemini && !profile?.is_owner) throw new Error("Ön eleme için Gemini anahtarı gerekli.");
-  const ids = await searchVideoIds(query, { duration: YOUTUBE_DURATION[filter] }, youtubeKey);
-  await addCandidates(ids, "search");
+  const ctx = await getRequestContext();
+  if (!ctx) throw new Error("Giriş gerekli");
+  if (!ctx.youtubeSearch) throw new Error("Arama için Ayarlar'dan YouTube API anahtarı ekle.");
+  if (!ctx.gemini) throw new Error("Ön eleme için Gemini anahtarı gerekli.");
+  const ids = await searchVideoIds(query, { duration: YOUTUBE_DURATION[filter] }, ctx.youtubeSearch);
+  await addCandidates(ids, "search", ctx.youtube);
 
   let rows = await load(ids, filter);
   let screeningError: string | null = null;
   const unscreened = rows.filter((r) => !r.screenings);
-  let gq = db().from("goals").select("id, name, description").order("created_at").eq("user_id", scope.userId);
-  const goals = unwrap(await gq) as Goal[];
+  const goals = unwrap(
+    await db().from("goals").select("id, name, description").order("created_at").eq("user_id", ctx.userId),
+  ) as Goal[];
   if (goals.length && unscreened.length) {
     try {
-      await screenAndSave(goals, unscreened, { deadline: Date.now() + 45_000, ...geminiOpts });
+      await screenAndSave(goals, unscreened, { deadline: Date.now() + 45_000, apiKey: ctx.gemini });
       rows = await load(ids, filter);
     } catch (error) {
       screeningError = friendlyGeminiError(error);

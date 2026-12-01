@@ -1,4 +1,4 @@
-import { getUser } from "@/lib/auth";
+import { getUser } from "@/lib/request-context";
 import { voteSyllabus } from "@/lib/syllabi-store";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/syllabi/[id]/vote">) {

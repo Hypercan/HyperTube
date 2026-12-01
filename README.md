@@ -53,7 +53,8 @@ Tam liste: [`.env.example`](.env.example). Özet:
 
 ## Davranış
 
-- **Ana sayfa:** Gemini bağlantısı yoksa demo vitrini; varsa kişisel günlük Akış (ADR-0008).
+- **Ana sayfa:** Gemini bağlantısı yoksa demo vitrini; varsa (Sahip için sunucu anahtarı da sayılır) kişisel günlük Akış (ADR-0008, ADR-0009).
+- **Anahtarlar:** Gemini ve YouTube araması kullanıcının kendi anahtarıyla, Sahip'te sunucu anahtarıyla; ucuz YouTube metaverisi herkes için sunucu anahtarına düşer (ADR-0009).
 - **Oturum:** en fazla 100 eşzamanlı kullanıcı, 60 dk, dolunca `/bekleme` kuyruğu (ADR-0007).
 - **Cron:** her Gemini bağlı kullanıcı + sahip için ayrı günlük pipeline.
 - Ön elemede YouTube istatistikleri puana girmez (ADR-0001).

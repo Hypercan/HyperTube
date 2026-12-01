@@ -2,11 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireSession } from "@/lib/auth";
 import { addCandidates } from "@/lib/candidates";
-import { clearGeminiKey, hasGeminiConnection, saveGeminiKey, saveYoutubeKey, youtubeKeyFor } from "@/lib/credentials";
-import { getProfile } from "@/lib/profile";
-import { requireUserScope } from "@/lib/tenancy";
+import { clearGeminiKey, saveGeminiKey, saveYoutubeKey } from "@/lib/credentials";
+import { requireRequestContext } from "@/lib/request-context";
 import { validateGeminiKey, validateYoutubeKey } from "@/lib/validate-keys";
 import { setDemoVitrine } from "@/lib/vitrine";
 import { parseVideoInput } from "@/lib/video-input";
@@ -22,8 +20,7 @@ function back(message: string, kind: "ok" | "hata" = "ok"): never {
 }
 
 export async function addGoal(formData: FormData) {
-  await requireSession();
-  const { userId } = await requireUserScope();
+  const { userId } = await requireRequestContext();
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   if (!name) back("Hedefin bir adı olmalı.", "hata");
@@ -35,8 +32,7 @@ export async function addGoal(formData: FormData) {
 }
 
 export async function deleteGoal(formData: FormData) {
-  await requireSession();
-  const { userId } = await requireUserScope();
+  const { userId } = await requireRequestContext();
   unwrap(await db().from("goals").delete().eq("id", String(formData.get("id"))).eq("user_id", userId));
   await invalidateScreenings();
   revalidatePath("/", "layout");
@@ -44,14 +40,13 @@ export async function deleteGoal(formData: FormData) {
 }
 
 export async function addChannel(formData: FormData) {
-  await requireSession();
-  const { userId } = await requireUserScope();
+  const { userId, youtube } = await requireRequestContext();
   const ref = parseChannelInput(String(formData.get("channel") ?? ""));
   if (!ref) back("Kanal tanınmadı. Kanal linki, @handle ya da UC… ile başlayan kanal ID'si girin.", "hata");
 
   let channel;
   try {
-    channel = await fetchChannel(ref);
+    channel = await fetchChannel(ref, youtube);
   } catch (error) {
     back(`YouTube'a ulaşılamadı: ${error instanceof Error ? error.message : String(error)}`, "hata");
   }
@@ -72,8 +67,7 @@ export async function addChannel(formData: FormData) {
 }
 
 export async function deleteChannel(formData: FormData) {
-  await requireSession();
-  const { userId } = await requireUserScope();
+  const { userId } = await requireRequestContext();
   const id = String(formData.get("id"));
   unwrap(await db().from("videos").delete().eq("channel_id", id));
   unwrap(await db().from("channels").delete().eq("id", id).eq("user_id", userId));
@@ -82,18 +76,14 @@ export async function deleteChannel(formData: FormData) {
 }
 
 export async function refreshFeed() {
-  await requireSession();
-  const { userId } = await requireUserScope();
-  const profile = await getProfile(userId);
-  if (!(await hasGeminiConnection(userId)) && !profile?.is_owner) {
-    back("Kendi Akış'ın için önce Gemini anahtarını kaydet.", "hata");
-  }
+  const ctx = await requireRequestContext();
+  if (!ctx.gemini) back("Kendi Akış'ın için önce Gemini anahtarını kaydet.", "hata");
   const cooldown = await manualPipelineCooldownSeconds();
   if (cooldown > 0) back(`Akış yenilemesi için ${Math.ceil(cooldown / 60)} dakika beklemen gerek.`, "hata");
   await markManualPipelineRun();
   let report;
   try {
-    report = await runDailyPipeline({ budgetMs: 150_000, userId });
+    report = await runDailyPipeline({ budgetMs: 150_000, ctx });
   } catch (error) {
     back(`Yenileme yarıda kaldı: ${friendlyGeminiError(error)}`, "hata");
   }
@@ -107,8 +97,7 @@ export async function refreshFeed() {
 }
 
 export async function saveGeminiConnection(formData: FormData) {
-  await requireSession();
-  const { userId } = await requireUserScope();
+  const { userId } = await requireRequestContext();
   const key = String(formData.get("gemini") ?? "").trim();
   if (!key) back("Gemini anahtarı boş olamaz.", "hata");
   try {
@@ -122,8 +111,7 @@ export async function saveGeminiConnection(formData: FormData) {
 }
 
 export async function saveYoutubeConnection(formData: FormData) {
-  await requireSession();
-  const { userId } = await requireUserScope();
+  const { userId } = await requireRequestContext();
   const key = String(formData.get("youtube") ?? "").trim();
   if (!key) {
     await saveYoutubeKey(userId, null);
@@ -141,16 +129,14 @@ export async function saveYoutubeConnection(formData: FormData) {
 }
 
 export async function removeGeminiConnection() {
-  await requireSession();
-  const { userId } = await requireUserScope();
+  const { userId } = await requireRequestContext();
   await clearGeminiKey(userId);
   revalidatePath("/ayarlar");
   back("Gemini bağlantısı silindi.");
 }
 
 export async function updateDemoVitrine(formData: FormData) {
-  await requireSession();
-  const scope = await requireUserScope();
+  const scope = await requireRequestContext();
   if (!scope.isOwner) back("Yalnızca sahip demo vitrinini düzenleyebilir.", "hata");
   const tokens = String(formData.get("videos") ?? "")
     .split(/[\s,]+/g)
@@ -163,7 +149,7 @@ export async function updateDemoVitrine(formData: FormData) {
 
   let saved: string[];
   try {
-    await addCandidates(ids, "search", await youtubeKeyFor(scope.userId));
+    await addCandidates(ids, "search", scope.youtube);
     const stored = new Set(
       (unwrap(await db().from("videos").select("id").in("id", ids)) as { id: string }[]).map((v) => v.id),
     );

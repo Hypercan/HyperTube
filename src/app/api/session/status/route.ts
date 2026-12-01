@@ -1,4 +1,4 @@
-import { getUser } from "@/lib/auth";
+import { getUser } from "@/lib/request-context";
 import { acquireSession, touchSession } from "@/lib/session-capacity";
 
 export async function GET() {

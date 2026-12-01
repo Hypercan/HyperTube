@@ -1,8 +1,7 @@
 import { after } from "next/server";
-import { getUser } from "@/lib/auth";
-import { hasGeminiConnection, requireUserGemini } from "@/lib/credentials";
 import { db, today, unwrap, type Video } from "@/lib/db";
 import { friendlyGeminiError, geminiErrorDetail, generateSyllabus } from "@/lib/gemini";
+import { getRequestContext } from "@/lib/request-context";
 import { listSyllabiForVideo } from "@/lib/syllabi-store";
 import { MAX_ANALYZABLE_SECONDS, type SyllabusState } from "@/lib/syllabus";
 
@@ -27,23 +26,16 @@ async function userJob(videoId: string, userId: string): Promise<SyllabusState> 
 
 export async function GET(_request: Request, ctx: RouteContext<"/api/videos/[id]/syllabi">) {
   const { id } = await ctx.params;
-  const user = await getUser();
-  const syllabi = await listSyllabiForVideo(id);
-  let job: SyllabusState = { status: "none" };
-  let canGenerate = false;
-  if (user) {
-    canGenerate = await hasGeminiConnection(user.id);
-    job = await userJob(id, user.id);
-  }
-  return Response.json({ syllabi, job, canGenerate });
+  const [viewer, syllabi] = await Promise.all([getRequestContext(), listSyllabiForVideo(id)]);
+  const job: SyllabusState = viewer ? await userJob(id, viewer.userId) : { status: "none" };
+  return Response.json({ syllabi, job, canGenerate: !!viewer?.gemini });
 }
 
 export async function POST(_request: Request, ctx: RouteContext<"/api/videos/[id]/syllabi">) {
-  const user = await getUser();
-  if (!user) return Response.json({ error: "Giriş gerekli" }, { status: 401 });
-
+  const viewer = await getRequestContext();
+  if (!viewer) return Response.json({ error: "Giriş gerekli" }, { status: 401 });
   const { id } = await ctx.params;
-  const state = await userJob(id, user.id);
+  const state = await userJob(id, viewer.userId);
   if (state.status === "running") return Response.json(state, { status: 202 });
 
   const video = unwrap(await db().from("videos").select("*").eq("id", id).maybeSingle()) as Video | null;
@@ -52,15 +44,11 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/videos/[id
     return Response.json({ status: "failed", error: "Video 2 saatten uzun." } satisfies SyllabusState, { status: 422 });
   }
 
-  let geminiKey: string;
-  try {
-    geminiKey = await requireUserGemini(user.id);
-  } catch {
-    return Response.json({ error: "Gemini bağlantısı gerekli." }, { status: 403 });
-  }
+  const geminiKey = viewer.gemini;
+  if (!geminiKey) return Response.json({ error: "Gemini bağlantısı gerekli." }, { status: 403 });
 
   const todayRows = unwrap(
-    await db().from("syllabi").select("video_id").eq("author_user_id", user.id).gte("created_at", `${today()}T00:00:00+03:00`),
+    await db().from("syllabi").select("video_id").eq("author_user_id", viewer.userId).gte("created_at", `${today()}T00:00:00+03:00`),
   ) as { video_id: string }[];
   let usedSeconds = 0;
   if (todayRows.length) {
@@ -76,7 +64,7 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/videos/[id
   const startedAt = new Date().toISOString();
   const { error: insertError } = await db().from("syllabus_jobs").insert({
     video_id: id,
-    author_user_id: user.id,
+    author_user_id: viewer.userId,
     status: "running",
     error: null,
     detail: null,
@@ -84,11 +72,11 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/videos/[id
     finished_at: null,
   });
   if (insertError) {
-    if (insertError.code === "23505") return Response.json(await userJob(id, user.id), { status: 202 });
+    if (insertError.code === "23505") return Response.json(await userJob(id, viewer.userId), { status: 202 });
     throw new Error(insertError.message);
   }
 
-  after(() => analyze(video, user.id, geminiKey));
+  after(() => analyze(video, viewer.userId, geminiKey));
   return Response.json({ status: "running", startedAt } satisfies SyllabusState, { status: 202 });
 }
 

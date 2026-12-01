@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { hasSession } from "@/lib/auth";
+import { getUser } from "@/lib/request-context";
 
 export async function OwnerNav() {
-  if (!(await hasSession())) {
+  if (!(await getUser())) {
     return (
       <Link href="/giris" className="ml-auto text-xs text-zinc-500 hover:text-zinc-300">
         Giriş

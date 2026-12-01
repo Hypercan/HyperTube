@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { Loading } from "@/components/loading";
-import { getUser, hasSession } from "@/lib/auth";
+import { getUser } from "@/lib/request-context";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, unwrap, type Video } from "@/lib/db";
@@ -18,7 +18,7 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
   ) as VideoWithAnalysis | null;
   if (!video) notFound();
   const user = await getUser();
-  const isLoggedIn = await hasSession();
+  const isLoggedIn = user !== null;
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-6">

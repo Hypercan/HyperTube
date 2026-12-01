@@ -4,7 +4,7 @@ import { db, unwrap } from "./db";
 export const MAX_ACTIVE_SESSIONS = 100;
 export const SESSION_TTL_MS = 60 * 60 * 1000;
 
-export type SessionGate = "active" | "waiting" | "denied";
+export type SessionGate = "active" | "waiting";
 
 export async function purgeExpiredSessions(): Promise<void> {
   unwrap(await db().from("active_sessions").delete().lt("expires_at", new Date().toISOString()));

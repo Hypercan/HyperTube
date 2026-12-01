@@ -3,8 +3,9 @@ import { Loading } from "@/components/loading";
 import { SubmitButton } from "@/components/submit-button";
 import type { Channel, Goal } from "@/lib/db";
 import { redirect } from "next/navigation";
-import { getUserScope, listChannelsForScope, listGoalsForScope } from "@/lib/tenancy";
-import { hasGeminiConnection } from "@/lib/credentials";
+import { getUserKeys } from "@/lib/credentials";
+import { getRequestContext } from "@/lib/request-context";
+import { listChannelsForScope, listGoalsForScope } from "@/lib/tenancy";
 import { listDemoVitrine } from "@/lib/vitrine";
 import {
   addChannel,
@@ -24,12 +25,12 @@ const input = "w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 te
 
 async function SettingsPageContent(props: PageProps<"/ayarlar">) {
   const { ok, hata } = await props.searchParams;
-  const scope = await getUserScope();
+  const scope = await getRequestContext();
   if (!scope) redirect("/giris");
   const [goals, channels, geminiOk, vitrine] = await Promise.all([
     listGoalsForScope(scope) as Promise<Goal[]>,
     listChannelsForScope(scope) as Promise<Channel[]>,
-    hasGeminiConnection(scope.userId),
+    getUserKeys(scope.userId).then((own) => own.gemini !== null),
     scope.isOwner ? listDemoVitrine() : Promise.resolve([]),
   ]);
 

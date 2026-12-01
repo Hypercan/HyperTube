@@ -3,9 +3,8 @@ import { Chip } from "@/components/chip";
 import { Loading } from "@/components/loading";
 import { VideoCard } from "@/components/video-card";
 import Link from "next/link";
-import { hasSession } from "@/lib/auth";
-import { hasGeminiConnection } from "@/lib/credentials";
-import { getUserScope, listGoalsForScope } from "@/lib/tenancy";
+import { getRequestContext } from "@/lib/request-context";
+import { listGoalsForScope } from "@/lib/tenancy";
 import type { CandidateSource } from "@/lib/candidates";
 import { listDemoVitrine } from "@/lib/vitrine";
 import { db, today, unwrap } from "@/lib/db";
@@ -29,9 +28,9 @@ type FeedRow = {
 async function FeedPageContent(props: PageProps<"/">) {
   const params = await props.searchParams;
   const filter = parseDurationFilter(typeof params.sure === "string" ? params.sure : undefined);
-  const isLoggedIn = await hasSession();
-  const scope = await getUserScope();
-  const personal = scope ? await hasGeminiConnection(scope.userId) : false;
+  const scope = await getRequestContext();
+  const isLoggedIn = scope !== null;
+  const personal = !!scope?.gemini;
 
   if (!personal) {
     const visible = (await listDemoVitrine()).slice(0, 20);

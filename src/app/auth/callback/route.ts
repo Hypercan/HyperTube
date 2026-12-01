@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { ensureSessionAfterLogin } from "@/lib/auth";
 import { syncOwnerProfile } from "@/lib/profile";
+import { acquireSession } from "@/lib/session-capacity";
 import { supabasePublic } from "@/lib/supabase/env";
 
 export async function GET(request: Request) {
@@ -29,8 +29,7 @@ export async function GET(request: Request) {
       } = await supabase.auth.getUser();
       if (user) {
         await syncOwnerProfile(user.id, user.email);
-        const slot = await ensureSessionAfterLogin(user.id);
-        if (slot === "waiting") return NextResponse.redirect(`${origin}/bekleme`);
+        if ((await acquireSession(user.id)) === "waiting") return NextResponse.redirect(`${origin}/bekleme`);
       }
       return NextResponse.redirect(`${origin}${next}`);
     }

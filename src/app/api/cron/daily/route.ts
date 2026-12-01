@@ -1,15 +1,16 @@
+import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import { db, unwrap } from "@/lib/db";
 import { runDailyPipeline } from "@/lib/pipeline";
-import { safeEqual } from "@/lib/session";
+import { contextForUser } from "@/lib/request-context";
 
 export const maxDuration = 300;
 
 /** Vercel Cron: her Gemini bağlantılı kullanıcı için ayrı pipeline. */
 export async function GET(request: Request) {
-  const auth = request.headers.get("authorization") ?? "";
-  const expected = `Bearer ${env.cronSecret}`;
-  if (auth.length !== expected.length || !safeEqual(auth, expected)) {
+  const auth = Buffer.from(request.headers.get("authorization") ?? "");
+  const expected = Buffer.from(`Bearer ${env.cronSecret}`);
+  if (auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
     return new Response(null, { status: 401 });
   }
 
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
   const reports: { userId: string; feedSize: number }[] = [];
   const budget = Math.max(60_000, Math.floor(270_000 / Math.max(1, userIds.length)));
   for (const userId of userIds) {
-    const report = await runDailyPipeline({ budgetMs: budget, userId });
+    const report = await runDailyPipeline({ budgetMs: budget, ctx: await contextForUser(userId) });
     reports.push({ userId, feedSize: report.feedSize });
   }
 

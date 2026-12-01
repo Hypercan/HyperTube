@@ -1,23 +1,15 @@
 import "server-only";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { db, unwrap } from "./db";
-import { env } from "./env";
-
-export type UserKeys = { gemini: string | null; youtube: string | null };
+import type { StoredKeys } from "./key-policy";
 
 type Row = {
   gemini_ciphertext: string | null;
   youtube_ciphertext: string | null;
 };
 
-export async function hasGeminiConnection(userId: string): Promise<boolean> {
-  const row = unwrap(
-    await db().from("user_api_connections").select("gemini_ciphertext").eq("user_id", userId).maybeSingle(),
-  ) as { gemini_ciphertext: string | null } | null;
-  return !!row?.gemini_ciphertext;
-}
-
-export async function getUserKeys(userId: string): Promise<UserKeys> {
+/** The Kullanıcı's own saved keys, decrypted; no server fallback (see request-context). */
+export async function getUserKeys(userId: string): Promise<StoredKeys> {
   const row = unwrap(
     await db().from("user_api_connections").select("gemini_ciphertext, youtube_ciphertext").eq("user_id", userId).maybeSingle(),
   ) as Row | null;
@@ -25,19 +17,6 @@ export async function getUserKeys(userId: string): Promise<UserKeys> {
   const gemini = row.gemini_ciphertext ? await decryptSecret(row.gemini_ciphertext) : null;
   const youtube = row.youtube_ciphertext ? await decryptSecret(row.youtube_ciphertext) : null;
   return { gemini, youtube };
-}
-
-/** Sunucu varsayılanı + kullanıcı YouTube (yoksa sunucu). */
-export async function youtubeKeyFor(userId: string): Promise<string> {
-  const keys = await getUserKeys(userId);
-  return keys.youtube ?? env.youtubeApiKey;
-}
-
-/** Syllabus ve ön eleme için kullanıcı Gemini zorunlu; sunucu anahtarı yalnızca sahip vitrin işleri. */
-export async function requireUserGemini(userId: string): Promise<string> {
-  const keys = await getUserKeys(userId);
-  if (!keys.gemini) throw new Error("Gemini bağlantısı gerekli.");
-  return keys.gemini;
 }
 
 export async function saveGeminiKey(userId: string, apiKey: string): Promise<void> {

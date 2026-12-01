@@ -3,9 +3,8 @@ import { addCandidates, screenAndSave, toVideoRow, type ScreeningCandidate } fro
 import { db, today, unwrap, type Channel, type Goal } from "./db";
 import { MIN_VIDEO_SECONDS } from "./duration";
 import { buildFeed } from "./feed";
-import { getUserKeys } from "./credentials";
 import { friendlyGeminiError, generateDiscoveryQueries, type CallOptions } from "./gemini";
-import { getProfile } from "./profile";
+import type { RequestContext } from "./request-context";
 import { fetchLatestUploadIds, fetchVideos, searchVideoIds } from "./youtube";
 
 const SCREENING_BATCH = 25;
@@ -38,9 +37,8 @@ export type PipelineReport = {
  * when the time budget runs out or Gemini is unavailable; whatever was screened still makes an
  * Akış, and the rest is picked up by the next run.
  */
-export async function runDailyPipeline({ budgetMs, userId }: { budgetMs: number; userId?: string }): Promise<PipelineReport> {
-  const keys = await resolvePipelineKeys(userId);
-  if (keys === "skip") {
+export async function runDailyPipeline({ budgetMs, ctx }: { budgetMs: number; ctx: RequestContext }): Promise<PipelineReport> {
+  if (!ctx.gemini) {
     return {
       newVideos: 0,
       discovered: 0,
@@ -53,11 +51,14 @@ export async function runDailyPipeline({ budgetMs, userId }: { budgetMs: number;
       discoveryError: null,
     };
   }
-  const { geminiOpts, youtubeKey } = keys;
+  const { userId } = ctx;
+  const geminiOpts: CallOptions = { apiKey: ctx.gemini };
   const deadline = Date.now() + budgetMs;
   const { refreshed, deleted } = await enforceRetention();
-  const newVideos = await ingestChannels(userId, youtubeKey);
-  const discovery = await discover(deadline - FEED_RESERVE_MS, userId, geminiOpts, youtubeKey);
+  const newVideos = await ingestChannels(userId, ctx.youtube);
+  const discovery = ctx.youtubeSearch
+    ? await discover(deadline - FEED_RESERVE_MS, userId, geminiOpts, ctx.youtubeSearch, ctx.youtube)
+    : { inserted: 0, error: null };
   const { screened, pending, error } = await screenPending(deadline - FEED_RESERVE_MS, userId, geminiOpts);
   const feedSize = await buildTodayFeed(userId);
   return {
@@ -71,18 +72,6 @@ export async function runDailyPipeline({ budgetMs, userId }: { budgetMs: number;
     screeningError: error,
     discoveryError: discovery.error,
   };
-}
-
-async function resolvePipelineKeys(
-  userId?: string,
-): Promise<{ geminiOpts: CallOptions; youtubeKey: string } | "skip"> {
-  const { env } = await import("./env");
-  if (!userId) return { geminiOpts: {}, youtubeKey: env.youtubeApiKey };
-  const stored = await getUserKeys(userId);
-  if (stored.gemini) return { geminiOpts: { apiKey: stored.gemini }, youtubeKey: stored.youtube ?? env.youtubeApiKey };
-  const profile = await getProfile(userId);
-  if (profile?.is_owner) return { geminiOpts: {}, youtubeKey: env.youtubeApiKey };
-  return "skip";
 }
 
 async function userGoals(userId?: string): Promise<Goal[]> {
@@ -99,7 +88,7 @@ async function ingestChannels(userId: string | undefined, youtubeKey: string): P
   let inserted = 0;
 
   for (const channel of channels.filter((c) => !syncedRecently(c))) {
-    inserted += await addCandidates(await fetchLatestUploadIds(channel.uploads_playlist_id, youtubeKey), "channel");
+    inserted += await addCandidates(await fetchLatestUploadIds(channel.uploads_playlist_id, youtubeKey), "channel", youtubeKey);
     unwrap(await db().from("channels").update({ last_synced_at: new Date().toISOString() }).eq("id", channel.id));
   }
   return inserted;
@@ -109,6 +98,7 @@ async function discover(
   deadline: number,
   userId: string | undefined,
   geminiOpts: CallOptions,
+  searchKey: string,
   youtubeKey: string,
 ): Promise<{ inserted: number; error: string | null }> {
   let gq = db().from("goals").select("id, name, description, discovery_queries, discovered_at").order("created_at");
@@ -128,10 +118,10 @@ async function discover(
       const ids = new Set<string>();
       for (const [i, query] of list.entries()) {
         const duration = i < list.length - 1 ? "long" : "medium";
-        for (const id of await searchVideoIds(query, { duration, maxResults: DISCOVERY_RESULTS_PER_QUERY }, youtubeKey))
+        for (const id of await searchVideoIds(query, { duration, maxResults: DISCOVERY_RESULTS_PER_QUERY }, searchKey))
           ids.add(id);
       }
-      inserted += await addCandidates([...ids], "discovery");
+      inserted += await addCandidates([...ids], "discovery", youtubeKey);
       unwrap(
         await db().from("goals").update({ discovery_queries: list, discovered_at: new Date().toISOString() }).eq("id", goal.id),
       );

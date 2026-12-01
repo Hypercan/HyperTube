@@ -1,4 +1,4 @@
-import { getUser } from "@/lib/auth";
+import { getUser } from "@/lib/request-context";
 import { deleteSyllabusIfAuthor } from "@/lib/syllabi-store";
 
 export async function DELETE(_request: Request, ctx: RouteContext<"/api/syllabi/[id]">) {
