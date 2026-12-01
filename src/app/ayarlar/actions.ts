@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
-import { clearGeminiKey, hasGeminiConnection, saveGeminiKey, saveYoutubeKey } from "@/lib/credentials";
+import { addCandidates } from "@/lib/candidates";
+import { clearGeminiKey, hasGeminiConnection, saveGeminiKey, saveYoutubeKey, youtubeKeyFor } from "@/lib/credentials";
 import { getProfile } from "@/lib/profile";
 import { requireUserScope } from "@/lib/tenancy";
 import { validateGeminiKey, validateYoutubeKey } from "@/lib/validate-keys";
 import { setDemoVitrine } from "@/lib/vitrine";
-import { fetchVideos } from "@/lib/youtube";
+import { parseVideoInput } from "@/lib/video-input";
 import { parseChannelInput } from "@/lib/channel-input";
 import { db, unwrap } from "@/lib/db";
 import { friendlyGeminiError } from "@/lib/gemini";
@@ -151,19 +152,33 @@ export async function updateDemoVitrine(formData: FormData) {
   await requireSession();
   const scope = await requireUserScope();
   if (!scope.isOwner) back("Yalnızca sahip demo vitrinini düzenleyebilir.", "hata");
-  const raw = String(formData.get("videos") ?? "");
-  const ids = [...new Set(raw.split(/[\s,]+/g).map((s) => s.trim()).filter(Boolean))];
-  if (!ids.length) back("En az bir video kimliği gir.", "hata");
+  const tokens = String(formData.get("videos") ?? "")
+    .split(/[\s,]+/g)
+    .filter(Boolean);
+  const invalid = tokens.filter((t) => !parseVideoInput(t));
+  if (invalid.length) back(`YouTube video linki değil: ${invalid.slice(0, 3).join(", ")}`, "hata");
+  const ids = [...new Set(tokens.map((t) => parseVideoInput(t)!))];
+  if (!ids.length) back("En az bir video linki gir.", "hata");
   if (ids.length > 20) back("En fazla 20 video.", "hata");
-  await addCandidatesFromIds(ids);
-  await setDemoVitrine(ids);
-  revalidatePath("/");
-  back("Demo vitrini güncellendi.");
-}
 
-async function addCandidatesFromIds(ids: string[]) {
-  const videos = await fetchVideos(ids);
-  if (!videos.length) throw new Error("YouTube'dan video bulunamadı.");
-  const { addCandidates } = await import("@/lib/candidates");
-  await addCandidates(ids, "search");
+  let saved: string[];
+  try {
+    await addCandidates(ids, "search", await youtubeKeyFor(scope.userId));
+    const stored = new Set(
+      (unwrap(await db().from("videos").select("id").in("id", ids)) as { id: string }[]).map((v) => v.id),
+    );
+    saved = ids.filter((id) => stored.has(id));
+    if (saved.length) await setDemoVitrine(saved);
+  } catch (error) {
+    back(`Vitrin kaydedilemedi: ${(error as Error).message.slice(0, 160)}`, "hata");
+  }
+  if (!saved.length) back("Videolar bulunamadı (silinmiş, gizli, Shorts veya canlı yayın olabilir).", "hata");
+  revalidatePath("/");
+  revalidatePath("/ayarlar");
+  const skipped = ids.length - saved.length;
+  back(
+    skipped
+      ? `Demo vitrini güncellendi (${saved.length} video). ${skipped} video atlandı: bulunamadı, Shorts veya canlı yayın.`
+      : `Demo vitrini güncellendi (${saved.length} video).`,
+  );
 }

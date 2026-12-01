@@ -21,11 +21,13 @@ export function toVideoRow(v: YoutubeVideo) {
 }
 
 /** Stores the videos not seen before as Adaylar; Shorts and live streams never become one. */
-export async function addCandidates(ids: string[], source: CandidateSource): Promise<number> {
+export async function addCandidates(ids: string[], source: CandidateSource, youtubeApiKey?: string): Promise<number> {
   if (!ids.length) return 0;
   const known = unwrap(await db().from("videos").select("id").in("id", ids)) as { id: string }[];
   const knownIds = new Set(known.map((v) => v.id));
-  const fresh = await fetchVideos(ids.filter((id) => !knownIds.has(id)));
+  const unknown = ids.filter((id) => !knownIds.has(id));
+  if (!unknown.length) return 0;
+  const fresh = await fetchVideos(unknown, youtubeApiKey);
   const rows = fresh.filter((v) => !v.isLive && v.durationSeconds >= MIN_VIDEO_SECONDS).map((v) => ({ ...toVideoRow(v), source }));
   if (rows.length) unwrap(await db().from("videos").upsert(rows));
   return rows.length;

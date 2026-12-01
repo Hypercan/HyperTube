@@ -5,6 +5,7 @@ import type { Channel, Goal } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { getUserScope, listChannelsForScope, listGoalsForScope } from "@/lib/tenancy";
 import { hasGeminiConnection } from "@/lib/credentials";
+import { listDemoVitrine } from "@/lib/vitrine";
 import {
   addChannel,
   addGoal,
@@ -25,10 +26,11 @@ async function SettingsPageContent(props: PageProps<"/ayarlar">) {
   const { ok, hata } = await props.searchParams;
   const scope = await getUserScope();
   if (!scope) redirect("/giris");
-  const [goals, channels, geminiOk] = await Promise.all([
+  const [goals, channels, geminiOk, vitrine] = await Promise.all([
     listGoalsForScope(scope) as Promise<Goal[]>,
     listChannelsForScope(scope) as Promise<Channel[]>,
     hasGeminiConnection(scope.userId),
+    scope.isOwner ? listDemoVitrine() : Promise.resolve([]),
   ]);
 
   return (
@@ -73,9 +75,17 @@ async function SettingsPageContent(props: PageProps<"/ayarlar">) {
       {scope.isOwner && (
         <section className="grid gap-3 rounded-md border border-amber-900/40 p-4">
           <h2 className="text-lg font-semibold">Demo vitrini</h2>
-          <p className="text-sm text-zinc-400">Ana sayfada gösterilecek en fazla 20 YouTube video kimliği (virgül veya satır ile).</p>
+          <p className="text-sm text-zinc-400">
+            Ana sayfada gösterilecek en fazla 20 YouTube video linki, her satıra bir tane. Liste kaydedildiğinde vitrinin yerini alır.
+          </p>
           <form action={updateDemoVitrine} className="grid gap-2">
-            <textarea name="videos" rows={3} placeholder="dQw4w9WgXcQ, ..." className={input} />
+            <textarea
+              name="videos"
+              rows={8}
+              placeholder="https://www.youtube.com/watch?v=..."
+              defaultValue={vitrine.map((item) => `https://www.youtube.com/watch?v=${item.video.id}`).join("\n")}
+              className={`${input} font-mono`}
+            />
             <SubmitButton pendingLabel="Kaydediliyor…">Vitrini güncelle</SubmitButton>
           </form>
         </section>
