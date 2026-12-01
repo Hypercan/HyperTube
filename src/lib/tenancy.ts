@@ -9,11 +9,8 @@ export async function claimLegacyData(ownerId: string): Promise<void> {
   unwrap(await db().from("goals").update({ user_id: ownerId }).is("user_id", null));
 }
 
-export async function listGoalsForScope(scope: UserScope | null): Promise<Pick<Goal, "id" | "name" | "description">[]> {
+export async function listGoalsForScope(scope: UserScope): Promise<Pick<Goal, "id" | "name" | "description">[]> {
   const q = db().from("goals").select("id, name, description").order("created_at");
-  if (!scope) {
-    return unwrap(await q) as Pick<Goal, "id" | "name" | "description">[];
-  }
   if (scope.isOwner) {
     return unwrap(await q.or(`user_id.eq.${scope.userId},user_id.is.null`)) as Pick<Goal, "id" | "name" | "description">[];
   }

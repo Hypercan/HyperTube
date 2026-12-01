@@ -18,7 +18,12 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/videos/[id]/
 
   const raw = await request.text();
   if (raw.length > MAX_NOTE_BYTES) return Response.json({ error: "Not çok uzun." }, { status: 413 });
-  const content = (JSON.parse(raw) as { content?: NoteNode }).content;
+  let content: NoteNode | undefined;
+  try {
+    content = (JSON.parse(raw) as { content?: NoteNode }).content;
+  } catch {
+    return Response.json({ error: "Geçersiz not." }, { status: 400 });
+  }
   if (content?.type !== "doc") return Response.json({ error: "Geçersiz not." }, { status: 400 });
 
   const { id: videoId } = await ctx.params;

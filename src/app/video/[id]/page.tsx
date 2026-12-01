@@ -13,19 +13,23 @@ import { touchWatchHistory } from "@/lib/watch-history-store";
 import { ChannelFollow } from "./channel-follow";
 import { VideoStudy } from "./video-study";
 
-type VideoWithAnalysis = Video & {
-  screenings: { user_id: string; reason: string; score: number; goals: { name: string } | null }[];
-};
-
 async function VideoPageContent(props: PageProps<"/video/[id]">) {
   const { id } = await props.params;
-  const video = unwrap(
-    await db().from("videos").select("*, screenings(user_id, reason, score, goals(name))").eq("id", id).maybeSingle(),
-  ) as VideoWithAnalysis | null;
+  const video = unwrap(await db().from("videos").select("*").eq("id", id).maybeSingle()) as Video | null;
   if (!video) notFound();
   const user = await getUser();
   const isLoggedIn = user !== null;
-  const screening = ownScreening(video.screenings, user?.id);
+  const screeningRow = user
+    ? ((unwrap(
+        await db()
+          .from("screenings")
+          .select("user_id, reason, score, goals(name)")
+          .eq("video_id", id)
+          .eq("user_id", user.id)
+          .maybeSingle(),
+      ) as { user_id: string; reason: string; score: number; goals: { name: string } | null } | null) ?? undefined)
+    : undefined;
+  const screening = ownScreening(screeningRow ? [screeningRow] : [], user?.id);
   const scope = await getRequestContext();
   const canChat = !!scope?.gemini;
   const alreadyAdded = scope ? (await listChannelsForScope(scope)).some((c) => c.id === video.channel_id) : false;
