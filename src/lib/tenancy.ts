@@ -6,7 +6,6 @@ type UserScope = { userId: string; isOwner: boolean };
 /** Sahip: mevcut user_id boş satırları devralır (tek seferlik migrasyon). */
 export async function claimLegacyData(ownerId: string): Promise<void> {
   unwrap(await db().from("goals").update({ user_id: ownerId }).is("user_id", null));
-  unwrap(await db().from("channels").update({ user_id: ownerId }).is("user_id", null));
 }
 
 export async function listGoalsForScope(scope: UserScope | null): Promise<Pick<Goal, "id" | "name" | "description">[]> {
@@ -21,9 +20,5 @@ export async function listGoalsForScope(scope: UserScope | null): Promise<Pick<G
 }
 
 export async function listChannelsForScope(scope: UserScope) {
-  const q = db().from("channels").select("*").order("title");
-  if (scope.isOwner) {
-    return unwrap(await q.or(`user_id.eq.${scope.userId},user_id.is.null`));
-  }
-  return unwrap(await q.eq("user_id", scope.userId));
+  return unwrap(await db().from("channels").select("*").order("title").eq("user_id", scope.userId));
 }

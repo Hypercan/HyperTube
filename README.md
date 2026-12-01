@@ -1,6 +1,6 @@
 # HyperTube
 
-Kendini geliştirmeye odaklı YouTube deneyimi: Google ile giriş, kullanıcı başına hedef ve Akış, demo vitrini, çoklu Syllabus ve video sohbeti.
+Kendini geliştirmeye odaklı YouTube deneyimi: Google ile giriş, kullanıcı başına hedef ve Akış, demo vitrini ve video sohbeti.
 
 Terimler [`GLOSSARY.md`](GLOSSARY.md), kararlar [`docs/adr/`](docs/adr/) altında.
 
@@ -49,7 +49,7 @@ Tam liste: [`.env.example`](.env.example). Özet:
 2. **Ayarlar → API bağlantıları** — Gemini (zorunlu, kendi Akış’ı için); YouTube (isteğe bağlı, arama/keşif).
 3. Hedef + kaynak kanal ekle; Gemini varsa **Akış'ı yenile**.
 4. Sahip: **Demo vitrini**ne ~20 video ID (ana sayfa, Gemini’siz ziyaretçiler için).
-5. Video sayfası: **Syllabus üret** (otomatik değil), oy ver, sohbet (kendi Gemini).
+5. Video sayfası: video sohbeti (kendi Gemini).
 
 ## Davranış
 

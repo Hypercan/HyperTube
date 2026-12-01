@@ -2,7 +2,6 @@ import { db, unwrap } from "@/lib/db";
 import { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
 import { getRequestContext } from "@/lib/request-context";
-import type { Syllabus } from "@/lib/syllabus";
 
 export const maxDuration = 60;
 
@@ -11,7 +10,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/videos/[id]
   if (!requestContext) return Response.json({ error: "Giriş gerekli" }, { status: 401 });
 
   const { id: videoId } = await ctx.params;
-  const body = (await request.json()) as { message?: string; syllabusId?: string };
+  const body = (await request.json()) as { message?: string };
   const message = (body.message ?? "").trim();
   if (!message) return Response.json({ error: "Mesaj boş." }, { status: 400 });
 
@@ -23,17 +22,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/videos/[id]
   ) as { title: string; description: string } | null;
   if (!video) return Response.json({ error: "Video yok." }, { status: 404 });
 
-  let syllabus: Syllabus | null = null;
-  if (body.syllabusId) {
-    const row = unwrap(
-      await db().from("syllabi").select("content").eq("id", body.syllabusId).eq("video_id", videoId).maybeSingle(),
-    ) as { content: Syllabus } | null;
-    syllabus = row?.content ?? null;
-  }
-
-  const context = syllabus
-    ? `Video: ${video.title}\nSyllabus: ${JSON.stringify(syllabus)}`
-    : `${video.title}\nAçıklama: ${video.description.slice(0, 1500)}`;
+  const context = `${video.title}\nAçıklama: ${video.description.slice(0, 1500)}`;
 
   const ai = new GoogleGenAI({ apiKey });
   const res = await ai.models.generateContent({

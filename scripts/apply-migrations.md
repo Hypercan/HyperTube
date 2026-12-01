@@ -1,6 +1,6 @@
 # Supabase migration'ları
 
-> HyperTube (`xvnghmyvjayksqyyahph`) üzerinde hepsi 2026-12-01'de uygulandı. Uzak geçmişteki sürüm numaraları dosya adlarından farklı; CLI ile `db push` yapmadan önce `supabase migration repair` ile eşitle.
+> HyperTube (`xvnghmyvjayksqyyahph`) üzerinde `20261201140000_multi_user_features.sql` dahil öncekilerin hepsi 2026-12-01'de uygulandı. Uzak geçmişteki sürüm numaraları dosya adlarından farklı; CLI ile `db push` yapmadan önce `supabase migration repair` ile eşitle.
 
 Dashboard → [SQL](https://supabase.com/dashboard) → projeyi seç → **SQL Editor** → **New query**.
 
@@ -11,6 +11,13 @@ Aşağıdaki dosyaları **sırayla** aç, içeriği yapıştır, **Run**:
 3. `supabase/migrations/20261201140000_multi_user_features.sql`
 
 `20261201140000` `syllabi` tablosunu yeniden oluşturur; canlı veri varsa önce yedek al.
+
+## Sol menü (henüz uygulanmadı)
+
+Sırayla; kodla birlikte uygula, eski kod yeni şemayla, yeni kod eski şemayla çalışmaz.
+
+- `supabase/migrations/20261202120000_personal_data.sql`: Kaynak kanal, Ön eleme ve Akış kullanıcı başına ayrılır. Sahibi olmayan Hedef ve kanallar Sahip'e geçer; Ön eleme ve Akış girdileri Hedeflerinin kullanıcısına geçer, Hedefsiz Ön elemeler silinir (sonraki yenilemede yeniden yapılır). Videolar silinmez. `app_singleton` düşer; manuel yenileme bekleme süresi `profiles` üzerinde tutulur.
+- `supabase/migrations/20261202130000_drop_syllabus.sql`: `syllabi`, `syllabus_votes` ve `syllabus_jobs` tablolarını verisiyle siler (ADR-0010); geri alınamaz.
 
 CLI (HyperTube `xvnghmyvjayksqyyahph`):
 
