@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Chip } from "@/components/chip";
 import { Loading } from "@/components/loading";
+import { RefreshProgressPanel } from "@/components/refresh-progress";
 import { VideoCard } from "@/components/video-card";
 import { VideoGrid } from "@/components/video-grid";
 import Link from "next/link";
@@ -127,17 +128,22 @@ async function FeedPageContent(props: PageProps<"/">) {
       )}
 
       {!goal && !feedDate ? (
-        <Empty>
-          Akış henüz hazırlanmadı.{" "}
-          <Link href={ADD_CHANNEL_HREF} className="text-amber-400 underline">
-            Kaynak kanal ekle
-          </Link>
-          , sonra{" "}
-          <Link href={SETTINGS_HREF} className="text-amber-400 underline">
-            Akış&apos;ı yenile
-          </Link>
-          .
-        </Empty>
+        <div className="mx-auto grid max-w-xl gap-4 px-6 py-24 text-center text-zinc-400">
+          <p>
+            Akış henüz hazırlanmadı.{" "}
+            <Link href={ADD_CHANNEL_HREF} className="text-amber-400 underline">
+              Kaynak kanal ekle
+            </Link>
+            , sonra aşağıdan yenile — ya da{" "}
+            <Link href={SETTINGS_HREF} className="text-amber-400 underline">
+              Ayarlar
+            </Link>
+            .
+          </p>
+          <div className="text-left">
+            <RefreshProgressPanel allowStart />
+          </div>
+        </div>
       ) : goal && !videos.length ? (
         <Empty>Bu Hedef için henüz 50 puan ve üstü video yok. Akış&apos;ı yenileyince yeni adaylar puanlanır.</Empty>
       ) : visible.length === 0 ? (
