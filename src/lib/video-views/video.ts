@@ -13,10 +13,11 @@ export type ViewVideo = {
   discovered: boolean;
 };
 
-export const VIDEO_COLUMNS = "id, title, channel_title, duration_seconds, thumbnail_url, source";
+export const VIDEO_COLUMNS = "id, channel_id, title, channel_title, duration_seconds, thumbnail_url, source";
 
 export type VideoRow = {
   id: string;
+  channel_id: string;
   title: string;
   channel_title: string;
   duration_seconds: number;

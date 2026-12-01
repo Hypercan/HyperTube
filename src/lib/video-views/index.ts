@@ -2,15 +2,19 @@ import "server-only";
 import type { RequestContext } from "../user-context";
 import { akisView } from "./akis";
 import { hedefView } from "./hedef";
+import { kesfetView } from "./kesfet";
 import type { ViewVideo } from "./video";
 
 export { latestFeedDate } from "./akis";
+export { anyDiscoveryEnabled } from "./kesfet";
+export { kesfetEmptyReason, type KesfetEmptyReason } from "./kesfet-selection";
 export type { ViewVideo } from "./video";
 
 /** Each view loads one list for one Kullanıcı; its second parameter becomes the rest of its `VideoView`. */
 const VIEWS = {
   akis: akisView,
   hedef: hedefView,
+  kesfet: kesfetView,
 };
 
 type ViewParams<F> = F extends (ctx: RequestContext, params: infer P) => Promise<ViewVideo[]> ? P : never;
