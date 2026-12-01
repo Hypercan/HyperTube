@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Chip } from "@/components/chip";
 import { Loading } from "@/components/loading";
+import { RefreshProgressPanel } from "@/components/refresh-progress";
 import { VideoCard } from "@/components/video-card";
 import Link from "next/link";
 import { getRequestContext } from "@/lib/request-context";
@@ -10,6 +11,7 @@ import { ownScreening } from "@/lib/screening";
 import { listDemoVitrine } from "@/lib/vitrine";
 import { db, today, unwrap } from "@/lib/db";
 import { DURATION_FILTERS, parseDurationFilter, type DurationFilter } from "@/lib/duration";
+
 
 type FeedRow = {
   rank: number;
@@ -147,9 +149,18 @@ async function FeedPageContent(props: PageProps<"/">) {
       </div>
 
       {!feedDate ? (
-        <Empty>
-          Akış henüz hazırlanmadı. <Link href="/ayarlar" className="text-amber-400 underline">Kaynak kanal ekleyip Akış&apos;ı yenile.</Link>
-        </Empty>
+        <div className="mx-auto grid max-w-xl gap-4 px-6 py-24 text-center text-zinc-400">
+          <p>
+            Akış henüz hazırlanmadı. Kaynak kanalın varsa aşağıdan yenileyebilirsin; yoksa{" "}
+            <Link href="/ayarlar" className="text-amber-400 underline">
+              Ayarlar
+            </Link>
+            &apos;dan ekle.
+          </p>
+          <div className="text-left">
+            <RefreshProgressPanel allowStart />
+          </div>
+        </div>
       ) : visible.length === 0 ? (
         <Empty>Bu filtrelerle bugünün Akış&apos;ında video yok.</Empty>
       ) : (
