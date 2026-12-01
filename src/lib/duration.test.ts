@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, parseDurationFilter, parseIsoDuration } from "./duration";
+import { formatDuration, parseDurationFilter, parseIsoDuration, parseWatchFilter } from "./duration";
 
 describe("parseIsoDuration", () => {
   it.each([
@@ -24,9 +24,18 @@ describe("formatDuration", () => {
 });
 
 describe("parseDurationFilter", () => {
-  it("defaults to longform", () => {
-    expect(parseDurationFilter(undefined)).toBe("20+");
-    expect(parseDurationFilter("nope")).toBe("20+");
+  it("defaults to all durations", () => {
+    expect(parseDurationFilter(undefined)).toBe("hepsi");
+    expect(parseDurationFilter("nope")).toBe("hepsi");
     expect(parseDurationFilter("60+")).toBe("60+");
+    expect(parseDurationFilter("20+")).toBe("20+");
+  });
+});
+
+describe("parseWatchFilter", () => {
+  it("defaults to all", () => {
+    expect(parseWatchFilter(undefined)).toBe("hepsi");
+    expect(parseWatchFilter("nope")).toBe("hepsi");
+    expect(parseWatchFilter("izlenen")).toBe("izlenen");
   });
 });

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Chip } from "@/components/chip";
+import { FeedFilters } from "@/components/feed-filters";
 import { Loading } from "@/components/loading";
 import { RefreshProgressPanel } from "@/components/refresh-progress";
 import { VideoCard } from "@/components/video-card";
@@ -10,14 +10,16 @@ import { getRequestContext } from "@/lib/request-context";
 import { listGoalsForScope } from "@/lib/tenancy";
 import { listDemoVitrine } from "@/lib/vitrine";
 import { latestFeedDate, listVideos } from "@/lib/video-views";
+import { listWatchedVideoIds } from "@/lib/watch-history-store";
 import { ADD_CHANNEL_HREF, ADD_GOAL_HREF, SETTINGS_HREF } from "@/lib/menu";
-import { DURATION_FILTERS, parseDurationFilter, type DurationFilter } from "@/lib/duration";
+import { DURATION_FILTERS, parseDurationFilter, parseWatchFilter } from "@/lib/duration";
 
 const SHOWN = 24;
 
 async function FeedPageContent(props: PageProps<"/">) {
   const params = await props.searchParams;
   const filter = parseDurationFilter(typeof params.sure === "string" ? params.sure : undefined);
+  const watch = parseWatchFilter(typeof params.izleme === "string" ? params.izleme : undefined);
   const scope = await getRequestContext();
   const isLoggedIn = scope !== null;
   const personal = !!scope?.gemini;
@@ -81,41 +83,42 @@ async function FeedPageContent(props: PageProps<"/">) {
 
   const goalId = typeof params.hedef === "string" ? params.hedef : undefined;
   const goal = goals.find((g) => g.id === goalId);
-  const [videos, feedDate, savedIds] = await Promise.all([
+  const [videos, feedDate, savedIds, watchedIds] = await Promise.all([
     listVideos(scope, goal ? { name: "hedef", goalId: goal.id } : { name: "akis" }),
     latestFeedDate(scope.userId),
     listSavedVideoIds(scope.userId),
+    listWatchedVideoIds(scope.userId),
   ]);
   const { min, max } = DURATION_FILTERS[filter];
-  const visible = videos.filter((v) => v.durationSeconds >= min && v.durationSeconds < max).slice(0, SHOWN);
-
-  const href = (sure: DurationFilter) => {
-    const q = new URLSearchParams();
-    if (sure !== "20+") q.set("sure", sure);
-    if (goal) q.set("hedef", goal.id);
-    const s = q.toString();
-    return s ? `/?${s}` : "/";
-  };
+  const visible = videos
+    .filter((v) => v.durationSeconds >= min && v.durationSeconds < max)
+    .filter((v) => {
+      if (watch === "izlenen") return watchedIds.has(v.id);
+      if (watch === "izlenmemis") return !watchedIds.has(v.id);
+      return true;
+    })
+    .slice(0, SHOWN);
 
   return (
     <main className="mx-auto max-w-7xl px-6 pb-6">
-      <div className="sticky top-14 z-10 -mx-6 mb-4 flex items-center gap-2 overflow-x-auto bg-[#0b0b0c]/95 px-6 py-3 text-sm whitespace-nowrap backdrop-blur">
-        {(Object.keys(DURATION_FILTERS) as DurationFilter[]).map((key) => (
-          <Chip key={key} href={href(key)} active={key === filter}>
-            {DURATION_FILTERS[key].label}
-          </Chip>
-        ))}
+      <div className="sticky top-14 z-10 -mx-6 mb-4 flex items-center gap-3 overflow-x-auto bg-[#0b0b0c]/95 px-6 py-3 text-sm whitespace-nowrap backdrop-blur">
+        <Suspense fallback={null}>
+          <FeedFilters keep={goal ? ["hedef"] : []} showWatch />
+        </Suspense>
         {goal && (
-          <>
-            <span className="mx-2 h-5 w-px shrink-0 bg-zinc-800" />
-            <Link
-              href={filter === "20+" ? "/" : `/?sure=${filter}`}
-              aria-label={`${goal.name} süzgecini kaldır`}
-              className="rounded-full bg-zinc-800 px-3 py-1 text-zinc-100 hover:bg-zinc-700"
-            >
-              {goal.name} ✕
-            </Link>
-          </>
+          <Link
+            href={(() => {
+              const q = new URLSearchParams();
+              if (filter !== "hepsi") q.set("sure", filter);
+              if (watch !== "hepsi") q.set("izleme", watch);
+              const s = q.toString();
+              return s ? `/?${s}` : "/";
+            })()}
+            aria-label={`${goal.name} süzgecini kaldır`}
+            className="rounded-full bg-zinc-800 px-3 py-1 text-zinc-100 hover:bg-zinc-700"
+          >
+            {goal.name} ✕
+          </Link>
         )}
         {!goal && feedDate && <span className="ml-auto pl-4 text-xs text-zinc-500">Akış: {feedDate}</span>}
       </div>

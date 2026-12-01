@@ -9,7 +9,7 @@ describe("isPublicRequest", () => {
 
   it("keeps every API route behind login", () => {
     expect(isPublicRequest("/api/refresh")).toBe(false);
-    expect(isPublicRequest("/api/videos/CKAZu63z0xI/chat")).toBe(false);
+    expect(isPublicRequest("/api/videos/CKAZu63z0xI/note")).toBe(false);
   });
 
   it("keeps settings, search and everything else behind login", () => {

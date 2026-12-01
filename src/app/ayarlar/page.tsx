@@ -28,7 +28,7 @@ async function SettingsPageContent(props: PageProps<"/ayarlar">) {
         <div>
           <h2 className="text-lg font-semibold">API bağlantıları</h2>
           <p className="text-sm text-zinc-400">
-            Gemini kendi Akış&apos;ın ve Video sohbeti için zorunlu. YouTube isteğe bağlı (arama/keşif); yoksa sunucu varsayılanı kullanılır.
+            Gemini kendi Akış&apos;ın için zorunlu. YouTube isteğe bağlı (arama/keşif); yoksa sunucu varsayılanı kullanılır.
           </p>
           <p className="mt-1 text-xs text-zinc-500">
             Gemini:{" "}

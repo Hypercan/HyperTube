@@ -31,7 +31,6 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
     : undefined;
   const screening = ownScreening(screeningRow ? [screeningRow] : [], user?.id);
   const scope = await getRequestContext();
-  const canChat = !!scope?.gemini;
   const alreadyAdded = scope ? (await listChannelsForScope(scope)).some((c) => c.id === video.channel_id) : false;
   const startSeconds = user ? (await touchWatchHistory(user.id, video.id)).positionSeconds : 0;
   const saved = user ? await isSaved(user.id, video.id) : false;
@@ -44,7 +43,6 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
       <VideoStudy
         videoId={video.id}
         loggedIn={isLoggedIn}
-        canChat={canChat}
         startSeconds={startSeconds}
         header={
           <div className="mt-4">

@@ -208,7 +208,7 @@ TOTAL_STAGES=7
 banner "HyperTube kurulumu: Supabase, Google giriş, API anahtarları ve Vercel"
 
 stage "Gemini API anahtarı"
-say "Ön eleme ve Video sohbeti için Google AI Studio'dan ücretsiz bir anahtar alacağız."
+say "Ön eleme için Google AI Studio'dan ücretsiz bir anahtar alacağız."
 open_url "https://aistudio.google.com/apikey"
 step "Google hesabınla giriş yap, 'Create API key' butonuna tıkla."
 step "Bir Google Cloud projesi seçmen istenirse yeni bir proje oluştur (ör. 'hypertube')."

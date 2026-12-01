@@ -41,6 +41,11 @@ const PATHS = {
       <path d="m20 20-3.5-3.5" />
     </>
   ),
+  filter: (
+    <>
+      <path d="M4 6h16l-6 7v5l-4 2v-7z" />
+    </>
+  ),
   down: <path d="m6 9 6 6 6-6" />,
   up: <path d="m18 15-6-6-6 6" />,
   right: <path d="m9 18 6-6-6-6" />,

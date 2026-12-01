@@ -50,10 +50,6 @@ _Avoid_: Sonuç, öneri
 Bir adayın yalnızca metin bilgilerinden hedefe uygunluk, derinlik ve öğreticilik açısından puanlandığı değerlendirme; akışın sırası bu puana göre belirlenir. Her kullanıcı için kendi hedeflerine göre ayrı yapılır.
 _Avoid_: Filtre, skor, ranking
 
-**Video sohbeti**:
-Video sayfasında, videonun metaverisi ve kullanıcının o videodaki notu bağlamında soru-cevap; yanıtlar kullanıcının Gemini bağlantısıyla üretilir.
-_Avoid_: Chatbot, asistan
-
 ### Sunum
 
 **Akış**:

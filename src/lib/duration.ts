@@ -17,16 +17,28 @@ export function formatDuration(totalSeconds: number): string {
 }
 
 export const DURATION_FILTERS = {
+  hepsi: { label: "Hepsi", min: 4 * 60, max: Infinity },
+  "4-20": { label: "4–20 dk", min: 4 * 60, max: 20 * 60 },
   "20+": { label: "20 dk+", min: 20 * 60, max: Infinity },
   "60+": { label: "60 dk+", min: 60 * 60, max: Infinity },
-  "4-20": { label: "4–20 dk", min: 4 * 60, max: 20 * 60 },
-  hepsi: { label: "Hepsi", min: 4 * 60, max: Infinity },
 } as const;
 
 export type DurationFilter = keyof typeof DURATION_FILTERS;
 
 export function parseDurationFilter(value: string | undefined): DurationFilter {
-  return value && value in DURATION_FILTERS ? (value as DurationFilter) : "20+";
+  return value && value in DURATION_FILTERS ? (value as DurationFilter) : "hepsi";
+}
+
+export const WATCH_FILTERS = {
+  hepsi: { label: "Hepsi" },
+  izlenmemis: { label: "İzlenmemiş" },
+  izlenen: { label: "İzlenen" },
+} as const;
+
+export type WatchFilter = keyof typeof WATCH_FILTERS;
+
+export function parseWatchFilter(value: string | undefined): WatchFilter {
+  return value && value in WATCH_FILTERS ? (value as WatchFilter) : "hepsi";
 }
 
 /** Shorts and clips never enter HyperTube. */

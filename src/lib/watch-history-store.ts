@@ -38,3 +38,9 @@ export async function saveWatchPosition(userId: string, videoId: string, positio
 export async function deleteWatchHistory(userId: string, videoId: string): Promise<void> {
   unwrap(await db().from("watch_history").delete().eq("user_id", userId).eq("video_id", videoId));
 }
+
+/** Video ids this Kullanıcı has opened (Geçmiş), for Akış izleme süzgeci. */
+export async function listWatchedVideoIds(userId: string): Promise<Set<string>> {
+  const rows = unwrap(await db().from("watch_history").select("video_id").eq("user_id", userId)) as { video_id: string }[];
+  return new Set(rows.map((r) => r.video_id));
+}

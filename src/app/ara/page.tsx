@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import { Chip } from "@/components/chip";
+import { FeedFilters } from "@/components/feed-filters";
 import { Loading } from "@/components/loading";
 import { VideoCard } from "@/components/video-card";
-import { DURATION_FILTERS, parseDurationFilter, type DurationFilter } from "@/lib/duration";
+import { parseDurationFilter } from "@/lib/duration";
 import { searchAndScreen } from "@/lib/search";
 
 export const maxDuration = 60;
@@ -11,12 +11,6 @@ async function SearchPageContent(props: PageProps<"/ara">) {
   const params = await props.searchParams;
   const query = typeof params.q === "string" ? params.q.trim() : "";
   const filter = parseDurationFilter(typeof params.sure === "string" ? params.sure : undefined);
-
-  const href = (sure: DurationFilter) => {
-    const q = new URLSearchParams({ q: query });
-    if (sure !== "20+") q.set("sure", sure);
-    return `/ara?${q}`;
-  };
 
   if (!query) {
     return <Empty>Yukarıdaki kutuya ne öğrenmek istediğini yaz. Sonuçlar hedeflerine göre puanlanıp sıralanır; Shorts gelmez.</Empty>;
@@ -31,15 +25,13 @@ async function SearchPageContent(props: PageProps<"/ara">) {
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-6">
-      <div className="mb-6 flex flex-wrap items-center gap-2 text-sm">
-        <h1 className="mr-3 text-base text-zinc-300">
+      <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
+        <h1 className="mr-1 text-base text-zinc-300">
           <span className="text-zinc-100">“{query}”</span> için sonuçlar
         </h1>
-        {(Object.keys(DURATION_FILTERS) as DurationFilter[]).map((key) => (
-          <Chip key={key} href={href(key)} active={key === filter}>
-            {DURATION_FILTERS[key].label}
-          </Chip>
-        ))}
+        <Suspense fallback={null}>
+          <FeedFilters keep={["q"]} />
+        </Suspense>
       </div>
 
       {result.screeningError && (
