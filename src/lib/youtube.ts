@@ -7,10 +7,10 @@ const API = "https://www.googleapis.com/youtube/v3";
 
 type Thumbnails = Record<string, { url: string } | undefined>;
 
-async function call<T>(path: string, params: Record<string, string>): Promise<T> {
+async function call<T>(path: string, params: Record<string, string>, apiKey: string = env.youtubeApiKey): Promise<T> {
   const url = new URL(`${API}/${path}`);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  url.searchParams.set("key", env.youtubeApiKey);
+  url.searchParams.set("key", apiKey);
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
     const body = await res.text();
@@ -27,7 +27,7 @@ export type YoutubeChannel = {
   thumbnailUrl: string | null;
 };
 
-export async function fetchChannel(ref: ChannelRef): Promise<YoutubeChannel | null> {
+export async function fetchChannel(ref: ChannelRef, apiKey?: string): Promise<YoutubeChannel | null> {
   const lookupParam = { id: "id", handle: "forHandle", username: "forUsername" }[ref.kind];
   const lookup = { [lookupParam]: ref.value };
   const data = await call<{
@@ -36,7 +36,7 @@ export async function fetchChannel(ref: ChannelRef): Promise<YoutubeChannel | nu
       snippet: { title: string; customUrl?: string; thumbnails: Thumbnails };
       contentDetails: { relatedPlaylists: { uploads: string } };
     }[];
-  }>("channels", { part: "snippet,contentDetails", ...lookup });
+  }>("channels", { part: "snippet,contentDetails", ...lookup }, apiKey);
 
   const item = data.items?.[0];
   if (!item) return null;
@@ -49,12 +49,16 @@ export async function fetchChannel(ref: ChannelRef): Promise<YoutubeChannel | nu
   };
 }
 
-export async function fetchLatestUploadIds(uploadsPlaylistId: string): Promise<string[]> {
-  const data = await call<{ items?: { contentDetails: { videoId: string } }[] }>("playlistItems", {
-    part: "contentDetails",
-    playlistId: uploadsPlaylistId,
-    maxResults: "50",
-  });
+export async function fetchLatestUploadIds(uploadsPlaylistId: string, apiKey?: string): Promise<string[]> {
+  const data = await call<{ items?: { contentDetails: { videoId: string } }[] }>(
+    "playlistItems",
+    {
+      part: "contentDetails",
+      playlistId: uploadsPlaylistId,
+      maxResults: "50",
+    },
+    apiKey,
+  );
   return (data.items ?? []).map((item) => item.contentDetails.videoId);
 }
 
@@ -62,14 +66,19 @@ export async function fetchLatestUploadIds(uploadsPlaylistId: string): Promise<s
 export async function searchVideoIds(
   query: string,
   { duration, maxResults = 25 }: { duration: "long" | "medium" | "any"; maxResults?: number },
+  apiKey?: string,
 ): Promise<string[]> {
-  const data = await call<{ items?: { id: { videoId?: string } }[] }>("search", {
-    part: "id",
-    type: "video",
-    q: query,
-    videoDuration: duration,
-    maxResults: String(maxResults),
-  });
+  const data = await call<{ items?: { id: { videoId?: string } }[] }>(
+    "search",
+    {
+      part: "id",
+      type: "video",
+      q: query,
+      videoDuration: duration,
+      maxResults: String(maxResults),
+    },
+    apiKey,
+  );
   return (data.items ?? []).flatMap((item) => (item.id.videoId ? [item.id.videoId] : []));
 }
 
@@ -85,7 +94,7 @@ export type YoutubeVideo = {
   isLive: boolean;
 };
 
-export async function fetchVideos(ids: string[]): Promise<YoutubeVideo[]> {
+export async function fetchVideos(ids: string[], apiKey?: string): Promise<YoutubeVideo[]> {
   const videos: YoutubeVideo[] = [];
   for (let i = 0; i < ids.length; i += 50) {
     const data = await call<{
@@ -102,7 +111,7 @@ export async function fetchVideos(ids: string[]): Promise<YoutubeVideo[]> {
         };
         contentDetails: { duration: string };
       }[];
-    }>("videos", { part: "snippet,contentDetails", id: ids.slice(i, i + 50).join(",") });
+    }>("videos", { part: "snippet,contentDetails", id: ids.slice(i, i + 50).join(",") }, apiKey);
 
     for (const item of data.items ?? []) {
       const t = item.snippet.thumbnails;

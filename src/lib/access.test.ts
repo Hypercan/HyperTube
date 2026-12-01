@@ -7,12 +7,12 @@ describe("isPublicRequest", () => {
     expect(isPublicRequest("/video/CKAZu63z0xI", "GET")).toBe(true);
   });
 
-  it("lets visitors read a syllabus but not start one", () => {
-    expect(isPublicRequest("/api/syllabus/CKAZu63z0xI", "GET")).toBe(true);
-    expect(isPublicRequest("/api/syllabus/CKAZu63z0xI", "POST")).toBe(false);
+  it("lets visitors read syllabi but not start one", () => {
+    expect(isPublicRequest("/api/videos/CKAZu63z0xI/syllabi", "GET")).toBe(true);
+    expect(isPublicRequest("/api/videos/CKAZu63z0xI/syllabi", "POST")).toBe(false);
   });
 
-  it("keeps settings, search and everything else behind the password", () => {
+  it("keeps settings, search and everything else behind login", () => {
     expect(isPublicRequest("/ayarlar", "GET")).toBe(false);
     expect(isPublicRequest("/ara", "GET")).toBe(false);
     expect(isPublicRequest("/videos", "GET")).toBe(false);

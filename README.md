@@ -1,30 +1,69 @@
 # HyperTube
 
-Kendini geliştirmeye odaklı kişisel YouTube: kendi seçtiğin kanallardan gelen videoları hedeflerine göre Gemini ile ön elemeden geçirir, her gün bir Akış hazırlar ve her video için zaman damgalı bir Syllabus üretir.
+Kendini geliştirmeye odaklı YouTube deneyimi: Google ile giriş, kullanıcı başına hedef ve Akış, demo vitrini, çoklu Syllabus ve video sohbeti.
 
 Terimler [`GLOSSARY.md`](GLOSSARY.md), kararlar [`docs/adr/`](docs/adr/) altında.
 
-## Kurulum
+## Hızlı kurulum
 
 ```bash
 npm install
-./scripts/setup.sh   # Gemini, YouTube ve Supabase anahtarları + Vercel yayını, adım adım
-npm run dev          # http://localhost:3000
+cp .env.example .env.local   # veya ./scripts/setup.sh (adım adım sihirbaz)
+npm run dev                  # http://localhost:3000
 ```
 
-Veritabanı şeması: [`supabase/migrations/`](supabase/migrations/). Tüm ortam değişkenleri: [`.env.example`](.env.example).
+İnteraktif kurulum: `./scripts/setup.sh` — Gemini/YouTube, Supabase anahtarları, migration hatırlatması, Google OAuth ve Vercel.
 
-## Nasıl çalışır
+## Ortam değişkenleri
 
-1. Her sabah (Vercel Cron) kaynak kanalların son 50 videosu çekilir; Shorts ve 4 dakikadan kısa videolar atılır.
-2. Yeni adaylar, yalnızca başlık ve açıklamalarıyla, Gemini'de hedeflerine göre puanlanır (ön eleme). Görüntülenme ve beğeni sayısı hiçbir zaman puana girmez (ADR-0001).
-3. En iyi adaylardan günün Akış'ı kurulur; her hedefe en az iki yer ayrılır.
-4. Bir videoyu açtığında Gemini videonun kendisini izleyip Türkçe Syllabus üretir (ADR-0004); sonuç saklanır.
+Tam liste: [`.env.example`](.env.example). Özet:
+
+| Değişken | Açıklama |
+|----------|-----------|
+| `NEXT_PUBLIC_SUPABASE_*` | Tarayıcı Supabase client (Google giriş) |
+| `SUPABASE_URL` / `SUPABASE_SECRET_KEY` | Sunucu veritabanı (service role) |
+| `OWNER_EMAIL` | Sahip Google e-postası; ilk girişte veri devralımı |
+| `ENCRYPTION_KEY` | Kullanıcı API anahtarları şifrelemesi (`openssl rand -base64 32`) |
+| `GEMINI_API_KEY` / `YOUTUBE_API_KEY` | Sunucu varsayılanı (gizli; sizin kotanız) |
+| `CRON_SECRET` | Vercel cron Bearer token |
+
+`APP_PASSWORD` kaldırıldı; giriş **Supabase Google OAuth** ile.
+
+## Veritabanı
+
+Şema: [`supabase/migrations/`](supabase/migrations/). Adım adım: [`scripts/apply-migrations.md`](scripts/apply-migrations.md). Sırayla uygula (SQL Editor veya `supabase db push`):
+
+1. `20261201120000_profiles.sql`
+2. `20261201130000_tenancy.sql`
+3. `20261201140000_multi_user_features.sql`
+
+## Supabase Auth (Google)
+
+1. **Authentication → Providers → Google** — Client ID/Secret (Google Cloud OAuth Web client).
+2. **Redirect URI:** Google Cloud OAuth client'ına `https://<proje-ref>.supabase.co/auth/v1/callback`; Supabase → Auth → URL Configuration → Redirect URLs listesine `https://<domain>/auth/callback` ve yerelde `http://localhost:3000/auth/callback`.
+3. **URL Configuration** — Site URL ve ek redirect URL’ler.
+
+## İlk kullanım
+
+1. `/giris` → Google ile giriş (`OWNER_EMAIL` ile sahip ol).
+2. **Ayarlar → API bağlantıları** — Gemini (zorunlu, kendi Akış’ı için); YouTube (isteğe bağlı, arama/keşif).
+3. Hedef + kaynak kanal ekle; Gemini varsa **Akış'ı yenile**.
+4. Sahip: **Demo vitrini**ne ~20 video ID (ana sayfa, Gemini’siz ziyaretçiler için).
+5. Video sayfası: **Syllabus üret** (otomatik değil), oy ver, sohbet (kendi Gemini).
+
+## Davranış
+
+- **Ana sayfa:** Gemini bağlantısı yoksa demo vitrini; varsa kişisel günlük Akış (ADR-0008).
+- **Oturum:** en fazla 100 eşzamanlı kullanıcı, 60 dk, dolunca `/bekleme` kuyruğu (ADR-0007).
+- **Cron:** her Gemini bağlı kullanıcı + sahip için ayrı günlük pipeline.
+- Ön elemede YouTube istatistikleri puana girmez (ADR-0001).
 
 ## Geliştirme
 
 ```bash
-npm test        # vitest
-npx tsc --noEmit
+npm test
+npm run build
 npx eslint
 ```
+
+Spec ve ticket’lar: [`docs/specs/cok-kullanicili-demo.md`](docs/specs/cok-kullanicili-demo.md), [`.scratch/cok-kullanicili-demo/issues/`](.scratch/cok-kullanicili-demo/issues/).

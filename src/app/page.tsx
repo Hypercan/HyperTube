@@ -4,10 +4,12 @@ import { Loading } from "@/components/loading";
 import { VideoCard } from "@/components/video-card";
 import Link from "next/link";
 import { hasSession } from "@/lib/auth";
+import { hasGeminiConnection } from "@/lib/credentials";
+import { getUserScope, listGoalsForScope } from "@/lib/tenancy";
 import type { CandidateSource } from "@/lib/candidates";
+import { listDemoVitrine } from "@/lib/vitrine";
 import { db, today, unwrap } from "@/lib/db";
 import { DURATION_FILTERS, parseDurationFilter, type DurationFilter } from "@/lib/duration";
-import type { Syllabus } from "@/lib/syllabus";
 
 type FeedRow = {
   rank: number;
@@ -21,17 +23,63 @@ type FeedRow = {
     thumbnail_url: string | null;
     source: CandidateSource;
     screenings: { reason: string } | null;
-    syllabi: { content: Syllabus } | null;
   };
 };
 
 async function FeedPageContent(props: PageProps<"/">) {
   const params = await props.searchParams;
   const filter = parseDurationFilter(typeof params.sure === "string" ? params.sure : undefined);
-  const isOwner = await hasSession();
-  const goalFilter = isOwner && typeof params.hedef === "string" ? params.hedef : undefined;
+  const isLoggedIn = await hasSession();
+  const scope = await getUserScope();
+  const personal = scope ? await hasGeminiConnection(scope.userId) : false;
 
-  const goals = unwrap(await db().from("goals").select("id, name").order("created_at")) as { id: string; name: string }[];
+  if (!personal) {
+    const vitrine = await listDemoVitrine();
+    const { min, max } = DURATION_FILTERS[filter];
+    const visible = vitrine
+      .filter((row) => row.video.duration_seconds >= min && row.video.duration_seconds < max)
+      .slice(0, 20);
+
+    return (
+      <main className="mx-auto max-w-7xl px-6 py-6">
+        <p className="mb-4 text-sm text-zinc-400">
+          Demo vitrini — HyperTube fikrini görmek için seçilmiş videolar.
+          {isLoggedIn && (
+            <>
+              {" "}
+              Kendi Akış&apos;ın için{" "}
+              <Link href="/ayarlar" className="text-amber-400 underline">
+                Gemini anahtarını ekle
+              </Link>
+              .
+            </>
+          )}
+        </p>
+        {!visible.length ? (
+          <Empty>Sahip henüz demo vitrinini doldurmadı.</Empty>
+        ) : (
+          <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {visible.map(({ video }) => (
+              <VideoCard
+                key={video.id}
+                id={video.id}
+                title={video.title}
+                channelTitle={video.channel_title}
+                durationSeconds={video.duration_seconds}
+                thumbnailUrl={video.thumbnail_url}
+                text={null}
+                badge="Demo"
+              />
+            ))}
+          </ul>
+        )}
+      </main>
+    );
+  }
+
+  const goalFilter = isLoggedIn && typeof params.hedef === "string" ? params.hedef : undefined;
+  const goals = (await listGoalsForScope(scope)).map((g) => ({ id: g.id, name: g.name }));
+  const goalIds = new Set(goals.map((g) => g.id));
   const latest = unwrap(
     await db().from("feed_entries").select("feed_date").lte("feed_date", today()).order("feed_date", { ascending: false }).limit(1),
   ) as { feed_date: string }[];
@@ -41,9 +89,7 @@ async function FeedPageContent(props: PageProps<"/">) {
     ? (unwrap(
         await db()
           .from("feed_entries")
-          .select(
-            "rank, goal_id, goals(name), videos(id, title, channel_title, duration_seconds, thumbnail_url, source, screenings(reason), syllabi(content))",
-          )
+          .select("rank, goal_id, goals(name), videos(id, title, channel_title, duration_seconds, thumbnail_url, source, screenings(reason))")
           .eq("feed_date", feedDate)
           .order("rank"),
       ) as unknown as FeedRow[])
@@ -52,6 +98,7 @@ async function FeedPageContent(props: PageProps<"/">) {
   const { min, max } = DURATION_FILTERS[filter];
   const visible = rows
     .filter((r) => r.videos.duration_seconds >= min && r.videos.duration_seconds < max)
+    .filter((r) => goalIds.has(r.goal_id))
     .filter((r) => !goalFilter || r.goal_id === goalFilter)
     .slice(0, 20);
 
@@ -64,8 +111,6 @@ async function FeedPageContent(props: PageProps<"/">) {
     const s = q.toString();
     return s ? `/?${s}` : "/";
   };
-
-  if (!isOwner && (!feedDate || !goals.length)) return <Empty>Akış henüz hazırlanmadı. Biraz sonra tekrar uğra.</Empty>;
 
   if (!goals.length) {
     return (
@@ -84,19 +129,15 @@ async function FeedPageContent(props: PageProps<"/">) {
             {DURATION_FILTERS[key].label}
           </Chip>
         ))}
-        {isOwner && (
-          <>
-            <span className="mx-2 h-5 w-px bg-zinc-800" />
-            <Chip href={href({ hedef: null })} active={!goalFilter}>
-              Tüm hedefler
-            </Chip>
-            {goals.map((goal) => (
-              <Chip key={goal.id} href={href({ hedef: goal.id })} active={goal.id === goalFilter}>
-                {goal.name}
-              </Chip>
-            ))}
-          </>
-        )}
+        <span className="mx-2 h-5 w-px bg-zinc-800" />
+        <Chip href={href({ hedef: null })} active={!goalFilter}>
+          Tüm hedefler
+        </Chip>
+        {goals.map((goal) => (
+          <Chip key={goal.id} href={href({ hedef: goal.id })} active={goal.id === goalFilter}>
+            {goal.name}
+          </Chip>
+        ))}
         {feedDate && <span className="ml-auto text-xs text-zinc-500">Akış: {feedDate}</span>}
       </div>
 
@@ -105,7 +146,7 @@ async function FeedPageContent(props: PageProps<"/">) {
           Akış henüz hazırlanmadı. <Link href="/ayarlar" className="text-amber-400 underline">Kaynak kanal ekleyip Akış&apos;ı yenile.</Link>
         </Empty>
       ) : visible.length === 0 ? (
-        <Empty>Bu filtrelerle bugünün Akış&apos;ında video yok. Süre filtresini değiştirmeyi dene.</Empty>
+        <Empty>Bu filtrelerle bugünün Akış&apos;ında video yok.</Empty>
       ) : (
         <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map(({ videos: video, goals: goal }) => (
@@ -116,8 +157,8 @@ async function FeedPageContent(props: PageProps<"/">) {
               channelTitle={video.channel_title}
               durationSeconds={video.duration_seconds}
               thumbnailUrl={video.thumbnail_url}
-              goalName={isOwner ? goal.name : undefined}
-              text={video.syllabi?.content.mainIdea ?? video.screenings?.reason ?? null}
+              goalName={goal.name}
+              text={video.screenings?.reason ?? null}
               badge={video.source === "channel" ? undefined : "Keşif"}
             />
           ))}

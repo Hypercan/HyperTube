@@ -6,6 +6,19 @@ function required(name: string): string {
   return value;
 }
 
+let productionSecretsChecked = false;
+
+/** Weak defaults are fine locally; production must use high-entropy secrets (public deploy). */
+function assertProductionSecrets(): void {
+  if (process.env.NODE_ENV !== "production" || productionSecretsChecked) return;
+  productionSecretsChecked = true;
+  const weak: string[] = [];
+  if (required("CRON_SECRET").length < 32) weak.push("CRON_SECRET (en az 32 karakter)");
+  if (weak.length) {
+    throw new Error(`Üretimde zayıf sır: ${weak.join("; ")}. scripts/setup.sh veya openssl rand ile güçlü değer kullan.`);
+  }
+}
+
 export const env = {
   get supabaseUrl() {
     return required("SUPABASE_URL");
@@ -25,13 +38,15 @@ export const env = {
   get syllabusModel() {
     return process.env.GEMINI_SYLLABUS_MODEL || "gemini-4-hydrogen";
   },
-  get appPassword() {
-    return required("APP_PASSWORD");
-  },
   get cronSecret() {
-    return required("CRON_SECRET");
+    const value = required("CRON_SECRET");
+    assertProductionSecrets();
+    return value;
   },
   get dailyDeepAnalysisSeconds() {
     return Number(process.env.DAILY_DEEP_ANALYSIS_MINUTES || 360) * 60;
+  },
+  get encryptionKey() {
+    return required("ENCRYPTION_KEY");
   },
 };

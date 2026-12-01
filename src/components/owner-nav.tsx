@@ -15,6 +15,11 @@ export async function OwnerNav() {
       <Link href="/ayarlar" className="text-zinc-400 hover:text-zinc-100">
         Hedefler & Kanallar
       </Link>
+      <form action="/auth/signout" method="post" className="text-zinc-500">
+        <button type="submit" className="text-xs hover:text-zinc-300">
+          Çıkış
+        </button>
+      </form>
       <form action="/ara" className="ml-auto w-full max-w-xs">
         <input
           type="search"

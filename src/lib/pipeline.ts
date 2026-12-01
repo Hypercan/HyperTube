@@ -3,7 +3,9 @@ import { addCandidates, screenAndSave, toVideoRow, type ScreeningCandidate } fro
 import { db, today, unwrap, type Channel, type Goal } from "./db";
 import { MIN_VIDEO_SECONDS } from "./duration";
 import { buildFeed } from "./feed";
-import { friendlyGeminiError, generateDiscoveryQueries } from "./gemini";
+import { getUserKeys } from "./credentials";
+import { friendlyGeminiError, generateDiscoveryQueries, type CallOptions } from "./gemini";
+import { getProfile } from "./profile";
 import { fetchLatestUploadIds, fetchVideos, searchVideoIds } from "./youtube";
 
 const SCREENING_BATCH = 25;
@@ -36,13 +38,28 @@ export type PipelineReport = {
  * when the time budget runs out or Gemini is unavailable; whatever was screened still makes an
  * Akış, and the rest is picked up by the next run.
  */
-export async function runDailyPipeline({ budgetMs }: { budgetMs: number }): Promise<PipelineReport> {
+export async function runDailyPipeline({ budgetMs, userId }: { budgetMs: number; userId?: string }): Promise<PipelineReport> {
+  const keys = await resolvePipelineKeys(userId);
+  if (keys === "skip") {
+    return {
+      newVideos: 0,
+      discovered: 0,
+      screened: 0,
+      pending: 0,
+      feedSize: 0,
+      refreshed: 0,
+      deleted: 0,
+      screeningError: null,
+      discoveryError: null,
+    };
+  }
+  const { geminiOpts, youtubeKey } = keys;
   const deadline = Date.now() + budgetMs;
   const { refreshed, deleted } = await enforceRetention();
-  const newVideos = await ingestChannels();
-  const discovery = await discover(deadline - FEED_RESERVE_MS);
-  const { screened, pending, error } = await screenPending(deadline - FEED_RESERVE_MS);
-  const feedSize = await buildTodayFeed();
+  const newVideos = await ingestChannels(userId, youtubeKey);
+  const discovery = await discover(deadline - FEED_RESERVE_MS, userId, geminiOpts, youtubeKey);
+  const { screened, pending, error } = await screenPending(deadline - FEED_RESERVE_MS, userId, geminiOpts);
+  const feedSize = await buildTodayFeed(userId);
   return {
     newVideos,
     discovered: discovery.inserted,
@@ -56,22 +73,47 @@ export async function runDailyPipeline({ budgetMs }: { budgetMs: number }): Prom
   };
 }
 
-async function ingestChannels(): Promise<number> {
-  const channels = unwrap(await db().from("channels").select("*")) as Channel[];
+async function resolvePipelineKeys(
+  userId?: string,
+): Promise<{ geminiOpts: CallOptions; youtubeKey: string } | "skip"> {
+  const { env } = await import("./env");
+  if (!userId) return { geminiOpts: {}, youtubeKey: env.youtubeApiKey };
+  const stored = await getUserKeys(userId);
+  if (stored.gemini) return { geminiOpts: { apiKey: stored.gemini }, youtubeKey: stored.youtube ?? env.youtubeApiKey };
+  const profile = await getProfile(userId);
+  if (profile?.is_owner) return { geminiOpts: {}, youtubeKey: env.youtubeApiKey };
+  return "skip";
+}
+
+async function userGoals(userId?: string): Promise<Goal[]> {
+  let q = db().from("goals").select("id, name, description").order("created_at");
+  if (userId) q = q.eq("user_id", userId);
+  return unwrap(await q) as Goal[];
+}
+
+async function ingestChannels(userId: string | undefined, youtubeKey: string): Promise<number> {
+  let q = db().from("channels").select("*");
+  if (userId) q = q.eq("user_id", userId);
+  const channels = unwrap(await q) as Channel[];
   const syncedRecently = (c: Channel) => c.last_synced_at && Date.now() - Date.parse(c.last_synced_at) < 3 * 3600_000;
   let inserted = 0;
 
   for (const channel of channels.filter((c) => !syncedRecently(c))) {
-    inserted += await addCandidates(await fetchLatestUploadIds(channel.uploads_playlist_id), "channel");
+    inserted += await addCandidates(await fetchLatestUploadIds(channel.uploads_playlist_id, youtubeKey), "channel");
     unwrap(await db().from("channels").update({ last_synced_at: new Date().toISOString() }).eq("id", channel.id));
   }
   return inserted;
 }
 
-async function discover(deadline: number): Promise<{ inserted: number; error: string | null }> {
-  const goals = unwrap(
-    await db().from("goals").select("id, name, description, discovery_queries, discovered_at").order("created_at"),
-  ) as (Goal & { discovery_queries: string[]; discovered_at: string | null })[];
+async function discover(
+  deadline: number,
+  userId: string | undefined,
+  geminiOpts: CallOptions,
+  youtubeKey: string,
+): Promise<{ inserted: number; error: string | null }> {
+  let gq = db().from("goals").select("id, name, description, discovery_queries, discovered_at").order("created_at");
+  if (userId) gq = gq.eq("user_id", userId);
+  const goals = unwrap(await gq) as (Goal & { discovery_queries: string[]; discovered_at: string | null })[];
   const due = goals
     .filter((g) => !g.discovered_at || Date.now() - Date.parse(g.discovered_at) > DISCOVER_EVERY_MS)
     .slice(0, MAX_DISCOVERY_GOALS_PER_RUN);
@@ -79,14 +121,15 @@ async function discover(deadline: number): Promise<{ inserted: number; error: st
 
   let inserted = 0;
   try {
-    const queries = await generateDiscoveryQueries(due, DISCOVERY_QUERIES_PER_GOAL, { deadline });
+    const queries = await generateDiscoveryQueries(due, DISCOVERY_QUERIES_PER_GOAL, { deadline, ...geminiOpts });
     for (const goal of due) {
       const list = queries.get(goal.id);
       if (!list) continue;
       const ids = new Set<string>();
       for (const [i, query] of list.entries()) {
         const duration = i < list.length - 1 ? "long" : "medium";
-        for (const id of await searchVideoIds(query, { duration, maxResults: DISCOVERY_RESULTS_PER_QUERY })) ids.add(id);
+        for (const id of await searchVideoIds(query, { duration, maxResults: DISCOVERY_RESULTS_PER_QUERY }, youtubeKey))
+          ids.add(id);
       }
       inserted += await addCandidates([...ids], "discovery");
       unwrap(
@@ -99,8 +142,12 @@ async function discover(deadline: number): Promise<{ inserted: number; error: st
   return { inserted, error: null };
 }
 
-async function screenPending(deadline: number): Promise<{ screened: number; pending: number; error: string | null }> {
-  const goals = unwrap(await db().from("goals").select("id, name, description").order("created_at")) as Goal[];
+async function screenPending(
+  deadline: number,
+  userId: string | undefined,
+  geminiOpts: CallOptions,
+): Promise<{ screened: number; pending: number; error: string | null }> {
+  const goals = await userGoals(userId);
   if (!goals.length) return { screened: 0, pending: 0, error: null };
 
   const pending = unwrap(
@@ -119,7 +166,7 @@ async function screenPending(deadline: number): Promise<{ screened: number; pend
     if (deadline - Date.now() < 20_000) break;
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 4_000));
     try {
-      screened += await screenAndSave(goals, pending.slice(i, i + SCREENING_BATCH), { deadline });
+      screened += await screenAndSave(goals, pending.slice(i, i + SCREENING_BATCH), { deadline, ...geminiOpts });
     } catch (e) {
       error = friendlyGeminiError(e);
       break;
@@ -128,11 +175,18 @@ async function screenPending(deadline: number): Promise<{ screened: number; pend
   return { screened, pending: Math.max(0, pending.length - screened), error };
 }
 
-async function buildTodayFeed(): Promise<number> {
+async function buildTodayFeed(userId?: string): Promise<number> {
   const date = today();
-  const goals = unwrap(await db().from("goals").select("id")) as { id: string }[];
+  const goals = await userGoals(userId);
+  const goalIds = goals.map((g) => g.id);
+  if (!goalIds.length) return 0;
+
   const candidates = unwrap(
-    await db().from("screenings").select("video_id, goal_id, score, videos!inner(duration_seconds)").not("goal_id", "is", null),
+    await db()
+      .from("screenings")
+      .select("video_id, goal_id, score, videos!inner(duration_seconds)")
+      .not("goal_id", "is", null)
+      .in("goal_id", goalIds),
   ) as unknown as { video_id: string; goal_id: string; score: number; videos: { duration_seconds: number } }[];
 
   const recent = unwrap(
@@ -141,11 +195,11 @@ async function buildTodayFeed(): Promise<number> {
 
   const entries = buildFeed(
     candidates.map((c) => ({ videoId: c.video_id, goalId: c.goal_id, score: c.score, durationSeconds: c.videos.duration_seconds })),
-    goals.map((g) => g.id),
+    goalIds,
     new Set(recent.map((r) => r.video_id)),
   );
 
-  unwrap(await db().from("feed_entries").delete().eq("feed_date", date));
+  unwrap(await db().from("feed_entries").delete().eq("feed_date", date).in("goal_id", goalIds));
   if (entries.length) {
     unwrap(
       await db()

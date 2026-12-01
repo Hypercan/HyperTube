@@ -203,9 +203,9 @@ run_wizard() {
 cd "$(dirname "$0")/.."
 ENV_FILE=".env.local"
 SUPABASE_PROJECT="xvnghmyvjayksqyyahph"
-TOTAL_STAGES=5
+TOTAL_STAGES=7
 
-banner "HyperTube kurulumu: API anahtarları ve Vercel yayını"
+banner "HyperTube kurulumu: Supabase, Google giriş, API anahtarları ve Vercel"
 
 stage "Gemini API anahtarı"
 say "Ön eleme ve Syllabus için Google AI Studio'dan ücretsiz bir anahtar alacağız."
@@ -233,33 +233,63 @@ step "Anahtarı (AIza… ile başlar) kopyala."
 ask_secret YOUTUBE_API_KEY "YouTube API anahtarını yapıştır:"
 write_env YOUTUBE_API_KEY "$YOUTUBE_API_KEY"
 
-stage "Supabase gizli anahtarı"
-say "Veritabanı (hypertube projesi) hazır; sunucunun ona erişmesi için gizli anahtar gerekiyor."
-write_env SUPABASE_URL "https://${SUPABASE_PROJECT}.supabase.co"
+stage "Supabase API anahtarları"
+say "Veritabanı (hypertube projesi) hazır; tarayıcı ve sunucu için iki ayrı anahtar kullanılır."
+SUPABASE_URL_VAL="https://${SUPABASE_PROJECT}.supabase.co"
+write_env SUPABASE_URL "$SUPABASE_URL_VAL"
+write_env NEXT_PUBLIC_SUPABASE_URL "$SUPABASE_URL_VAL"
 open_url "https://supabase.com/dashboard/project/${SUPABASE_PROJECT}/settings/api-keys"
-step "'Secret keys' bölümünde varsayılan anahtarın yanındaki göz/kopyala ikonuna tıkla."
-step "Anahtar sb_secret_… ile başlar. Bunu asla tarayıcı koduna koyma; yalnızca sunucuda kullanılır."
-note "Bu bölüm yoksa 'Legacy API keys' sekmesindeki service_role anahtarı da çalışır."
-ask_secret SUPABASE_SECRET_KEY "Supabase secret key'i yapıştır:"
+step "'Publishable key' (veya anon public) anahtarını kopyala → tarayıcıda giriş için."
+ask_secret NEXT_PUBLIC_SUPABASE_ANON_KEY "Publishable / anon key:"
+write_env NEXT_PUBLIC_SUPABASE_ANON_KEY "$NEXT_PUBLIC_SUPABASE_ANON_KEY"
+step "'Secret keys' bölümünden service role / secret anahtarı kopyala → yalnızca sunucu."
+ask_secret SUPABASE_SECRET_KEY "Supabase secret key:"
 write_env SUPABASE_SECRET_KEY "$SUPABASE_SECRET_KEY"
 
-stage "Uygulama şifresi"
-say "HyperTube internete açık olacak ama sadece sen kullanacaksın; girişte bu şifre sorulacak."
-ask_secret APP_PASSWORD "Bir şifre belirle:"
-write_env APP_PASSWORD "$APP_PASSWORD"
+stage "Veritabanı migration'ları"
+say "hypertube projesine tüm migration'lar uygulandı (app_singleton → multi_user_features)."
+open_url "https://supabase.com/dashboard/project/${SUPABASE_PROJECT}/database/migrations"
+step "Listede profiles, tenancy ve multi_user_features göründüğünü kontrol et."
+note "Yeni bir Supabase projesine kuruyorsan supabase/migrations/ dosyalarını sırayla SQL Editor'da çalıştır."
+pause "Migration'lar listedeyse Enter'a bas."
+
+stage "Google ile giriş (Supabase Auth)"
+say "Kullanıcılar Google OAuth ile giriş yapacak; Supabase ve Google Cloud'da birkaç ayar gerekir."
+open_url "https://supabase.com/dashboard/project/${SUPABASE_PROJECT}/auth/providers"
+step "Google provider'ı etkinleştir; Client ID ve Secret'ı Google Cloud OAuth'tan yapıştır."
+open_url "https://console.cloud.google.com/apis/credentials"
+step "Gerekirse önce 'OAuth consent screen' → External → uygulama adı + e-posta → kaydet."
+step "'+ Create credentials' → 'OAuth client ID' → türü: Web application. Authorized redirect URI:"
+note "  https://${SUPABASE_PROJECT}.supabase.co/auth/v1/callback"
+step "Oluşan Client ID ve Client Secret'ı Supabase'deki Google provider'a yapıştır → Save."
+open_url "https://supabase.com/dashboard/project/${SUPABASE_PROJECT}/auth/url-configuration"
+step "Site URL: Vercel production adresin (ör. https://hypertube-pearl.vercel.app)."
+step "Redirect URLs: https://<vercel-adresin>/auth/callback; yerelde de deneyeceksen http://localhost:3000/auth/callback."
+note "Ekip adresi (…-projects-….vercel.app) Vercel Deployment Protection arkasındadır; herkesin açabildiği production adresini kullan."
+pause "Google + Supabase auth ayarları tamamsa Enter'a bas."
+
+stage "Sahip e-postası ve şifreleme"
+say "OWNER_EMAIL: mevcut veriyi devralan sahip hesabın Google e-postası."
+ask OWNER_EMAIL "Sahip Google e-postası:"
+write_env OWNER_EMAIL "$OWNER_EMAIL"
+if [[ -z "$(_existing ENCRYPTION_KEY || true)" ]]; then
+  write_env ENCRYPTION_KEY "$(openssl rand -base64 32)"
+else
+  note "ENCRYPTION_KEY zaten var, korunuyor."
+fi
 if [[ -z "$(_existing CRON_SECRET || true)" ]]; then
   write_env CRON_SECRET "$(openssl rand -hex 32)"
 else
   note "CRON_SECRET zaten var, korunuyor."
 fi
 say ""
-say "Yerelde denemek istersen bu wizard bittikten sonra başka bir terminalde: npm run dev → http://localhost:3000"
+say "Yerelde: npm run dev → http://localhost:3000 → Google ile giriş → Ayarlar'dan Gemini ekle → (sahipsen) demo vitrini doldur."
 
 stage "Vercel'e yayınla"
 say "Önce kodun GitHub'da (Hypercan/HyperTube) güncel olduğundan emin ol: git push."
 pause "Kod GitHub'daysa Enter'a bas."
 ENV_BLOCK=""
-for key in SUPABASE_URL SUPABASE_SECRET_KEY YOUTUBE_API_KEY GEMINI_API_KEY GEMINI_SCREENING_MODEL GEMINI_SYLLABUS_MODEL APP_PASSWORD CRON_SECRET DAILY_DEEP_ANALYSIS_MINUTES; do
+for key in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_URL SUPABASE_SECRET_KEY OWNER_EMAIL ENCRYPTION_KEY YOUTUBE_API_KEY GEMINI_API_KEY GEMINI_SCREENING_MODEL GEMINI_SYLLABUS_MODEL CRON_SECRET DAILY_DEEP_ANALYSIS_MINUTES; do
   ENV_BLOCK+="${key}=$(_existing "$key" || true)"$'\n'
 done
 if command -v pbcopy >/dev/null 2>&1; then
@@ -276,7 +306,7 @@ pause "Deploy bitince Enter'a bas."
 ask APP_URL "Vercel'in verdiği adres (ör. https://hypertube-xxx.vercel.app):"
 write_env APP_URL "$APP_URL"
 open_url "$APP_URL"
-say "Şifrenle giriş yap → 'Hedefler & Kanallar' → hedef ve kanal ekle → 'Yenile'."
+say "Google ile giriş → Ayarlar → Gemini kaydet → hedef/kanal ekle → (sahipsen) vitrin → Yenile."
 note "Akış bundan sonra her sabah 06:00'da (TR) kendiliğinden yenilenir."
 pause
 

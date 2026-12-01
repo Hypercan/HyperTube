@@ -1,16 +1,28 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { env } from "./env";
-import { isValidSession, SESSION_COOKIE } from "./session";
+import { acquireSession, touchSession } from "./session-capacity";
+import { createSupabaseServerClient } from "./supabase/server";
 
-/** Proxy only does an optimistic check; server actions and route handlers re-verify. */
-export async function requireSession(): Promise<void> {
-  const jar = await cookies();
-  if (!(await isValidSession(jar.get(SESSION_COOKIE)?.value, env.appPassword))) redirect("/giris");
+export async function getUser() {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
 }
 
+/** Logged-in Kullanıcı (Supabase Auth). */
 export async function hasSession(): Promise<boolean> {
-  const jar = await cookies();
-  return isValidSession(jar.get(SESSION_COOKIE)?.value, env.appPassword);
+  return !!(await getUser());
+}
+
+export async function requireSession(): Promise<void> {
+  const user = await getUser();
+  if (!user) redirect("/giris");
+  if (!(await touchSession(user.id))) redirect("/bekleme");
+}
+
+/** OAuth callback sonrası kapasite yuvası. */
+export async function ensureSessionAfterLogin(userId: string): Promise<"active" | "waiting"> {
+  return (await acquireSession(userId)) === "waiting" ? "waiting" : "active";
 }

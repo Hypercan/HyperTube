@@ -5,6 +5,15 @@ import { env } from "./env";
 import { framesPerSecondFor, normalizeSyllabus, SYLLABUS_SCHEMA, type Syllabus } from "./syllabus";
 
 let client: GoogleGenAI | undefined;
+let clientKey: string | undefined;
+
+function client_(apiKey: string = env.geminiApiKey): GoogleGenAI {
+  if (!client || clientKey !== apiKey) {
+    client = new GoogleGenAI({ apiKey });
+    clientKey = apiKey;
+  }
+  return client;
+}
 
 /** Short waits only: a serverless run has minutes, so an overloaded model is skipped rather than waited out. */
 const RETRY_DELAYS_MS = [4_000, 0];
@@ -12,12 +21,7 @@ const RETRY_DELAYS_MS = [4_000, 0];
 const SCREENING_FALLBACKS = ["gemini-2.5-flash-lite", "gemini-3.8-flash"];
 const SYLLABUS_FALLBACKS = ["gemini-3.8-flash", "gemini-2.5-flash"];
 
-function client_(): GoogleGenAI {
-  client ??= new GoogleGenAI({ apiKey: env.geminiApiKey });
-  return client;
-}
-
-export type CallOptions = { deadline?: number; timeoutMs?: number };
+export type CallOptions = { deadline?: number; timeoutMs?: number; apiKey?: string };
 
 function errorText(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -48,14 +52,7 @@ export function friendlyGeminiError(error: unknown): string {
   if (isGeminiTransient(error)) {
     return "Gemini şu an yoğun ya da kota doldu (geçici). Birkaç dakika sonra tekrar dene.";
   }
-  const raw = errorText(error);
-  try {
-    const json = JSON.parse(raw) as { error?: { message?: string } };
-    if (json.error?.message) return `Gemini: ${json.error.message}`;
-  } catch {
-    /* not JSON */
-  }
-  return raw.length > 280 ? `${raw.slice(0, 280)}…` : raw;
+  return "Gemini beklenmeyen bir hata döndü. Birkaç dakika sonra tekrar dene.";
 }
 
 function modelChain(primary: string, envList: string | undefined, defaults: string[]): string[] {
@@ -73,14 +70,15 @@ function remaining(options: CallOptions): number {
   return options.deadline ? options.deadline - Date.now() : Infinity;
 }
 
-async function generate(params: GenerateContentParameters, options: CallOptions): Promise<GenerateContentResponse> {
+async function generate(params: GenerateContentParameters, options: CallOptions, apiKey?: string): Promise<GenerateContentResponse> {
+  const key = apiKey ?? options.apiKey ?? env.geminiApiKey;
   for (const delayMs of RETRY_DELAYS_MS) {
     const left = remaining(options);
     if (left < 5_000) throw new DeadlineReached();
     const timeout = Math.min(options.timeoutMs ?? 90_000, left);
     const httpOptions = Number.isFinite(timeout) ? { timeout } : undefined;
     try {
-      return await client_().models.generateContent({ ...params, config: { ...params.config, httpOptions } });
+      return await client_(key).models.generateContent({ ...params, config: { ...params.config, httpOptions } });
     } catch (error) {
       if (isTimeout(error) || !isGeminiTransient(error) || delayMs === 0 || remaining(options) < delayMs + 5_000) throw error;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -97,7 +95,7 @@ async function generateFirstAvailable(
   let last: unknown;
   for (const model of models) {
     try {
-      return await generate(build(model), options);
+      return await generate(build(model), options, options.apiKey);
     } catch (error) {
       last = error;
       if (error instanceof DeadlineReached || !isGeminiTransient(error)) throw error;
