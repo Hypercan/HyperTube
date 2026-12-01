@@ -21,6 +21,7 @@ Sırayla; kodla birlikte uygula, eski kod yeni şemayla, yeni kod eski şemayla 
 - `supabase/migrations/20261202140000_notes.sql`: `notes` tablosunu oluşturur; (kullanıcı, video) başına tek Not, içerik Tiptap JSON. RLS açık, politika yok: yalnızca sunucu (service role) okur ve yazar.
 - `supabase/migrations/20261202150000_refresh_progress.sql`: `refresh_progress` tablosunu oluşturur; kullanıcı başına son Akış yenilemesinin ilerlemesi (JSON). RLS açık, politika yok. Uygulanmadan "Akış'ı yenile" çalışmaz.
 - `supabase/migrations/20261202160000_goal_discovery_toggle.sql`: `goals.discovery_enabled` (boolean, varsayılan true). Keşif araması kapalı Hedefler yenilemede atlanır.
+- `supabase/migrations/20261202170000_watch_history.sql`: `watch_history` tablosunu oluşturur; (kullanıcı, video) başına son açılış ve oynatıcı konumu. RLS açık, politika yok: yalnızca sunucu (service role) okur ve yazar.
 
 CLI (HyperTube `xvnghmyvjayksqyyahph`):
 

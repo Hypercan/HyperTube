@@ -7,6 +7,7 @@ import { db, unwrap, type Video } from "@/lib/db";
 import { formatDuration } from "@/lib/duration";
 import { ownScreening } from "@/lib/screening";
 import { listChannelsForScope } from "@/lib/tenancy";
+import { touchWatchHistory } from "@/lib/watch-history-store";
 import { ChannelFollow } from "./channel-follow";
 import { VideoStudy } from "./video-study";
 
@@ -26,6 +27,7 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
   const scope = await getRequestContext();
   const canChat = !!scope?.gemini;
   const alreadyAdded = scope ? (await listChannelsForScope(scope)).some((c) => c.id === video.channel_id) : false;
+  const startSeconds = user ? (await touchWatchHistory(user.id, video.id)).positionSeconds : 0;
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-6">
@@ -36,6 +38,7 @@ async function VideoPageContent(props: PageProps<"/video/[id]">) {
         videoId={video.id}
         loggedIn={isLoggedIn}
         canChat={canChat}
+        startSeconds={startSeconds}
         header={
           <div className="mt-4">
             <h1 className="text-xl font-semibold leading-snug">{video.title}</h1>

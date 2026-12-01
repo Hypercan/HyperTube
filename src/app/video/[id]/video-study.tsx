@@ -3,13 +3,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NotePanel } from "./note-editor";
 
+const POSITION_SAVE_MS = 5000;
+
 type YTPlayer = {
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   playVideo(): void;
   getCurrentTime(): number;
   destroy(): void;
 };
-type YTNamespace = { Player: new (el: HTMLElement, options: { videoId: string; playerVars?: Record<string, number> }) => YTPlayer };
+type YTNamespace = {
+  Player: new (
+    el: HTMLElement,
+    options: {
+      videoId: string;
+      playerVars?: Record<string, number>;
+      events?: { onReady?: () => void };
+    },
+  ) => YTPlayer;
+};
 
 declare global {
   interface Window {
@@ -38,11 +49,13 @@ export function VideoStudy({
   videoId,
   loggedIn,
   canChat,
+  startSeconds = 0,
   header,
 }: {
   videoId: string;
   loggedIn: boolean;
   canChat: boolean;
+  startSeconds?: number;
   header: React.ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -56,8 +69,18 @@ export function VideoStudy({
     const host = container.current;
     const target = document.createElement("div");
     host?.appendChild(target);
+    const resumeAt = Math.max(0, Math.floor(startSeconds));
     loadIframeApi().then((YT) => {
-      if (!cancelled) player.current = new YT.Player(target, { videoId, playerVars: { rel: 0 } });
+      if (cancelled) return;
+      player.current = new YT.Player(target, {
+        videoId,
+        playerVars: { rel: 0, ...(resumeAt > 0 ? { start: resumeAt } : {}) },
+        events: {
+          onReady: () => {
+            if (resumeAt > 0) player.current?.seekTo(resumeAt, true);
+          },
+        },
+      });
     });
     return () => {
       cancelled = true;
@@ -65,7 +88,22 @@ export function VideoStudy({
       player.current = null;
       host?.replaceChildren();
     };
-  }, [videoId]);
+  }, [videoId, startSeconds]);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    const timer = setInterval(() => {
+      const seconds = player.current?.getCurrentTime?.();
+      if (seconds == null || seconds < 1) return;
+      void fetch(`/api/videos/${videoId}/history`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ positionSeconds: seconds }),
+        keepalive: true,
+      });
+    }, POSITION_SAVE_MS);
+    return () => clearInterval(timer);
+  }, [videoId, loggedIn]);
 
   const seek = useCallback((seconds: number) => {
     player.current?.seekTo(seconds, true);
