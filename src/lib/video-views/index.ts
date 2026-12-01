@@ -2,6 +2,7 @@ import "server-only";
 import type { RequestContext } from "../user-context";
 import { akisView } from "./akis";
 import { hedefView } from "./hedef";
+import { kanalView, kanallarView } from "./kanallar";
 import { kesfetView } from "./kesfet";
 import type { ViewVideo } from "./video";
 
@@ -15,6 +16,8 @@ const VIEWS = {
   akis: akisView,
   hedef: hedefView,
   kesfet: kesfetView,
+  kanallar: kanallarView,
+  kanal: kanalView,
 };
 
 type ViewParams<F> = F extends (ctx: RequestContext, params: infer P) => Promise<ViewVideo[]> ? P : never;
