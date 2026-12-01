@@ -34,11 +34,7 @@ async function FeedPageContent(props: PageProps<"/">) {
   const personal = scope ? await hasGeminiConnection(scope.userId) : false;
 
   if (!personal) {
-    const vitrine = await listDemoVitrine();
-    const { min, max } = DURATION_FILTERS[filter];
-    const visible = vitrine
-      .filter((row) => row.video.duration_seconds >= min && row.video.duration_seconds < max)
-      .slice(0, 20);
+    const visible = (await listDemoVitrine()).slice(0, 20);
 
     return (
       <main className="mx-auto max-w-7xl px-6 py-6">
