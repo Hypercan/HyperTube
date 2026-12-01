@@ -6,6 +6,7 @@ import Link from "next/link";
 import { getRequestContext } from "@/lib/request-context";
 import { listGoalsForScope } from "@/lib/tenancy";
 import type { CandidateSource } from "@/lib/candidates";
+import { ownScreening } from "@/lib/screening";
 import { listDemoVitrine } from "@/lib/vitrine";
 import { db, today, unwrap } from "@/lib/db";
 import { DURATION_FILTERS, parseDurationFilter, type DurationFilter } from "@/lib/duration";
@@ -23,7 +24,7 @@ type FeedRow = {
     duration_seconds: number;
     thumbnail_url: string | null;
     source: CandidateSource;
-    screenings: { reason: string } | null;
+    screenings: { user_id: string; reason: string }[];
   };
 };
 
@@ -80,7 +81,13 @@ async function FeedPageContent(props: PageProps<"/">) {
   const goals = (await listGoalsForScope(scope)).map((g) => ({ id: g.id, name: g.name }));
   const goalIds = new Set(goals.map((g) => g.id));
   const latest = unwrap(
-    await db().from("feed_entries").select("feed_date").lte("feed_date", today()).order("feed_date", { ascending: false }).limit(1),
+    await db()
+      .from("feed_entries")
+      .select("feed_date")
+      .eq("user_id", scope.userId)
+      .lte("feed_date", today())
+      .order("feed_date", { ascending: false })
+      .limit(1),
   ) as { feed_date: string }[];
   const feedDate = latest[0]?.feed_date;
 
@@ -88,7 +95,10 @@ async function FeedPageContent(props: PageProps<"/">) {
     ? (unwrap(
         await db()
           .from("feed_entries")
-          .select("rank, goal_id, goals(name), videos(id, title, channel_title, duration_seconds, thumbnail_url, source, screenings(reason))")
+          .select(
+            "rank, goal_id, goals(name), videos(id, title, channel_title, duration_seconds, thumbnail_url, source, screenings(user_id, reason))",
+          )
+          .eq("user_id", scope.userId)
           .eq("feed_date", feedDate)
           .order("rank"),
       ) as unknown as FeedRow[])
@@ -158,7 +168,7 @@ async function FeedPageContent(props: PageProps<"/">) {
               durationSeconds={video.duration_seconds}
               thumbnailUrl={video.thumbnail_url}
               goalName={goal.name}
-              text={video.screenings?.reason ?? null}
+              text={ownScreening(video.screenings, scope.userId)?.reason ?? null}
               badge={video.source === "channel" ? undefined : "Keşif"}
             />
           ))}

@@ -35,16 +35,10 @@ export const env = {
   get screeningModel() {
     return process.env.GEMINI_SCREENING_MODEL || "gemini-3.5-flash-lite";
   },
-  get syllabusModel() {
-    return process.env.GEMINI_SYLLABUS_MODEL || "gemini-4-hydrogen";
-  },
   get cronSecret() {
     const value = required("CRON_SECRET");
     assertProductionSecrets();
     return value;
-  },
-  get dailyDeepAnalysisSeconds() {
-    return Number(process.env.DAILY_DEEP_ANALYSIS_MINUTES || 360) * 60;
   },
   get encryptionKey() {
     return required("ENCRYPTION_KEY");
