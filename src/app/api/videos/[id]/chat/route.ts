@@ -1,6 +1,8 @@
 import { db, unwrap } from "@/lib/db";
 import { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
+import { noteToPlainText } from "@/lib/note";
+import { loadNote } from "@/lib/note-store";
 import { getRequestContext } from "@/lib/request-context";
 
 export const maxDuration = 60;
@@ -22,7 +24,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/videos/[id]
   ) as { title: string; description: string } | null;
   if (!video) return Response.json({ error: "Video yok." }, { status: 404 });
 
-  const context = `${video.title}\nAçıklama: ${video.description.slice(0, 1500)}`;
+  const note = await loadNote(requestContext.userId, videoId);
+  const noteText = note ? noteToPlainText(note).slice(0, 6000) : "";
+
+  const context = `${video.title}\nAçıklama: ${video.description.slice(0, 1500)}${noteText ? `\n\nKullanıcının notu:\n${noteText}` : ""}`;
 
   const ai = new GoogleGenAI({ apiKey });
   const res = await ai.models.generateContent({
